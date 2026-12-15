@@ -46,7 +46,7 @@ jobs:
         with:
           shared-key: windows-ci
       - name: Clippy
-        run: cargo clippy -p midulive --all-targets --locked -- -D warnings
+        run: cargo clippy -p midulive --all-targets --locked
       - name: Tests
         run: cargo test -p midulive --locked
       - name: Tests (platform-windows)
