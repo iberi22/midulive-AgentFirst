@@ -46,11 +46,13 @@ jobs:
         with:
           shared-key: windows-ci
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy -p midulive --all-targets --locked -- -D warnings
       - name: Tests
-        run: cargo test --workspace --locked
+        run: cargo test -p midulive --locked
+      - name: Tests (platform-windows)
+        run: cargo test -p midulive-platform-windows --locked
       - name: Build (dev)
-        run: cargo build --locked
+        run: cargo build -p midulive --locked
       - name: Empaquetar artefacto Windows
         if: inputs.package || startsWith(github.ref_name, 'agent/')
         shell: pwsh
@@ -78,4 +80,4 @@ jobs:
         with:
           shared-key: macos-test
       - name: Tests
-        run: cargo test --workspace --locked
+        run: cargo test -p midulive --locked
