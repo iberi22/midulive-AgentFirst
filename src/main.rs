@@ -104,7 +104,7 @@ fn main() {
     ui::run();
 }
 
-</// Runs the AppKit main run loop for `--selftest` (AVFoundation needs it to deliver samples).
+/// Runs the AppKit main run loop for `--selftest` (AVFoundation needs it to deliver samples).
 #[cfg(target_os = "macos")]
 fn run_main_loop() {
     // Las fuentes de navegador necesitan NSApplication (sin icono en el Dock).
