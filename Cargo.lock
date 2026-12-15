@@ -3949,7 +3949,7 @@ dependencies = [
  "getrandom 0.3.4",
  "gpui-kit",
  "gpui-pre",
-< "gpui-pre-apple",
+ "gpui-pre-apple",
  "image",
  "log",
  "midulive-platform",
