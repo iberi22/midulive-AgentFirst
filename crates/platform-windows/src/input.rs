@@ -17,7 +17,10 @@ pub struct MouseButtonHook {
 
 impl MouseButtonHook {
     pub fn start(_on_press: impl Fn(i64) + Send + 'static) -> Self {
-        Self { buttons: Arc::default(), learning: Arc::default() }
+        Self {
+            buttons: Arc::default(),
+            learning: Arc::default(),
+        }
     }
 
     pub fn set_buttons(&self, buttons: impl IntoIterator<Item = i64>) {

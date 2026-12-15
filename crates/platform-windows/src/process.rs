@@ -1,25 +1,32 @@
 //! Process information and thread scheduling.
 
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HANDLE, HWND, LPARAM, STILL_ACTIVE,
+    CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HANDLE, HWND,
+    LPARAM, STILL_ACTIVE,
 };
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::System::Power::{
-    PowerClearRequest, PowerCreateRequest, PowerRequestDisplayRequired, PowerRequestSystemRequired, PowerSetRequest,
+    PowerClearRequest, PowerCreateRequest, PowerRequestDisplayRequired, PowerRequestSystemRequired,
+    PowerSetRequest,
 };
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
-use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
-use windows::Win32::System::SystemInformation::{GetSystemInfo, GlobalMemoryStatusEx, MEMORYSTATUSEX, SYSTEM_INFO};
+use windows::Win32::System::Registry::{
+    HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
+};
+use windows::Win32::System::SystemInformation::{
+    GetSystemInfo, GlobalMemoryStatusEx, MEMORYSTATUSEX, SYSTEM_INFO,
+};
 use windows::Win32::System::SystemServices::POWER_REQUEST_CONTEXT_VERSION;
 use windows::Win32::System::Threading::{
-    CreateMutexW, GetCurrentProcess, GetCurrentThread, GetExitCodeProcess, GetProcessTimes, OpenProcess,
-    POWER_REQUEST_CONTEXT_SIMPLE_STRING, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    QueryFullProcessImageNameW, REASON_CONTEXT, REASON_CONTEXT_0, SetThreadPriority, THREAD_PRIORITY,
-    THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_NORMAL, THREAD_PRIORITY_TIME_CRITICAL,
+    CreateMutexW, GetCurrentProcess, GetCurrentThread, GetExitCodeProcess, GetProcessTimes,
+    OpenProcess, POWER_REQUEST_CONTEXT_SIMPLE_STRING, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, REASON_CONTEXT,
+    REASON_CONTEXT_0, SetThreadPriority, THREAD_PRIORITY, THREAD_PRIORITY_ABOVE_NORMAL,
+    THREAD_PRIORITY_NORMAL, THREAD_PRIORITY_TIME_CRITICAL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
-    SetForegroundWindow, ShowWindow,
+    EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    SW_RESTORE, SetForegroundWindow, ShowWindow,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
@@ -70,7 +77,10 @@ impl Drop for SingleInstance {
 /// A process the user just launched may take the foreground, so the second
 /// launch hands it to the first instance before it exits.
 pub fn activate_other_instance() -> bool {
-    let Some(own) = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_ascii_lowercase())) else {
+    let Some(own) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_ascii_lowercase()))
+    else {
         return false;
     };
     struct Search {
@@ -85,13 +95,18 @@ pub fn activate_other_instance() -> bool {
         let main = unsafe { IsWindowVisible(hwnd).as_bool() && GetWindow(hwnd, GW_OWNER).is_err() };
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
-        if main && pid != search.pid && image_file_name(pid).is_some_and(|name| name == search.own) {
+        if main && pid != search.pid && image_file_name(pid).is_some_and(|name| name == search.own)
+        {
             search.found = Some(hwnd);
             return false.into();
         }
         true.into()
     }
-    let mut search = Search { own, pid: std::process::id(), found: None };
+    let mut search = Search {
+        own,
+        pid: std::process::id(),
+        found: None,
+    };
     // SAFETY: `search` outlives the enumeration, which runs synchronously.
     let _ = unsafe { EnumWindows(Some(visit), LPARAM(&mut search as *mut Search as isize)) };
     let Some(hwnd) = search.found else {
@@ -114,7 +129,14 @@ fn image_file_name(pid: u32) -> Option<std::ffi::OsString> {
     let mut buffer = [0u16; 1024];
     let mut len = buffer.len() as u32;
     // SAFETY: `buffer` holds `len` wide characters.
-    let read = unsafe { QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut len) };
+    let read = unsafe {
+        QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut len,
+        )
+    };
     let _ = unsafe { CloseHandle(process) };
     read.ok()?;
     let path = std::path::PathBuf::from(String::from_utf16_lossy(&buffer[..len as usize]));
@@ -140,7 +162,8 @@ pub fn is_alive(pid: u32) -> bool {
             Err(e) => return e.code() == ERROR_ACCESS_DENIED.to_hresult(),
         };
         let mut code = 0u32;
-        let running = GetExitCodeProcess(process, &mut code).is_ok() && code == STILL_ACTIVE.0 as u32;
+        let running =
+            GetExitCodeProcess(process, &mut code).is_ok() && code == STILL_ACTIVE.0 as u32;
         let _ = CloseHandle(process);
         running
     }
@@ -163,10 +186,22 @@ pub fn spawn_detached(name: &str, work: impl FnOnce() + Send + 'static) {
 pub fn cpu_time_secs() -> f64 {
     let (mut creation, mut exit, mut kernel, mut user) = Default::default();
     // SAFETY: the pseudo handle is always valid and the four out pointers are live.
-    if unsafe { GetProcessTimes(GetCurrentProcess(), &mut creation, &mut exit, &mut kernel, &mut user) }.is_err() {
+    if unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &mut creation,
+            &mut exit,
+            &mut kernel,
+            &mut user,
+        )
+    }
+    .is_err()
+    {
         return 0.0;
     }
-    let secs = |t: FILETIME| ((u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)) as f64 / 1e7;
+    let secs = |t: FILETIME| {
+        ((u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)) as f64 / 1e7
+    };
     secs(kernel) + secs(user)
 }
 
@@ -216,8 +251,11 @@ fn windows_version() -> Option<String> {
     let build: u32 = registry_string(w!("CurrentBuildNumber"))?.parse().ok()?;
     // Windows 11 kept the major version 10; the build tells them apart.
     let product = if build >= 22000 { "11" } else { "10" };
-    let release = registry_string(w!("DisplayVersion")).or_else(|| registry_string(w!("ReleaseId")));
-    let update = registry_dword(w!("UBR")).map(|ubr| format!(".{ubr}")).unwrap_or_default();
+    let release =
+        registry_string(w!("DisplayVersion")).or_else(|| registry_string(w!("ReleaseId")));
+    let update = registry_dword(w!("UBR"))
+        .map(|ubr| format!(".{ubr}"))
+        .unwrap_or_default();
     Some(match release {
         Some(release) => format!("{product} {release} (build {build}{update})"),
         None => format!("{product} (build {build}{update})"),
@@ -267,7 +305,9 @@ fn registry_dword(value: PCWSTR) -> Option<u32> {
 /// Numeric value of a macOS `sysctl` key. Windows equivalents are answered where they exist.
 pub fn sysctl_u64(name: &str) -> Option<u64> {
     match name {
-        "hw.ncpu" | "hw.logicalcpu" => std::thread::available_parallelism().ok().map(|n| n.get() as u64),
+        "hw.ncpu" | "hw.logicalcpu" => std::thread::available_parallelism()
+            .ok()
+            .map(|n| n.get() as u64),
         "hw.memsize" => memory_status().map(|m| m.ullTotalPhys),
         "hw.pagesize" => Some(page_size()),
         "vm.page_free_count" => memory_status().map(|m| m.ullAvailPhys / page_size()),
@@ -276,8 +316,13 @@ pub fn sysctl_u64(name: &str) -> Option<u64> {
 }
 
 fn memory_status() -> Option<MEMORYSTATUSEX> {
-    let mut status = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
-    unsafe { GlobalMemoryStatusEx(&mut status) }.ok().map(|()| status)
+    let mut status = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    unsafe { GlobalMemoryStatusEx(&mut status) }
+        .ok()
+        .map(|()| status)
 }
 
 fn page_size() -> u64 {
@@ -309,7 +354,9 @@ impl Activity {
         let context = REASON_CONTEXT {
             Version: POWER_REQUEST_CONTEXT_VERSION,
             Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
-            Reason: REASON_CONTEXT_0 { SimpleReasonString: PWSTR(text.as_mut_ptr()) },
+            Reason: REASON_CONTEXT_0 {
+                SimpleReasonString: PWSTR(text.as_mut_ptr()),
+            },
         };
         // SAFETY: `context` and the string it points to live until the call returns;
         // Windows copies the reason.
@@ -317,7 +364,11 @@ impl Activity {
             Ok(handle) => handle,
             Err(e) => {
                 log::warn!("Could not create a power request: {e}");
-                return Self { request: None, system: false, display: false };
+                return Self {
+                    request: None,
+                    system: false,
+                    display: false,
+                };
             }
         };
         // SAFETY: `request` is the live handle created above.
@@ -330,7 +381,11 @@ impl Activity {
         };
         let system = set(PowerRequestSystemRequired);
         let display = keep_display && set(PowerRequestDisplayRequired);
-        Self { request: Some(request), system, display }
+        Self {
+            request: Some(request),
+            system,
+            display,
+        }
     }
 
     /// Whether the system is kept out of idle sleep.
@@ -376,9 +431,15 @@ mod tests {
     fn only_the_first_holder_claims_the_instance() {
         let name = format!("Midulive.Test.{}", std::process::id());
         let first = SingleInstance::acquire(&name).expect("first instance");
-        assert!(SingleInstance::acquire(&name).is_none(), "a second claim must fail while the first lives");
+        assert!(
+            SingleInstance::acquire(&name).is_none(),
+            "a second claim must fail while the first lives"
+        );
         drop(first);
-        assert!(SingleInstance::acquire(&name).is_some(), "the name is free again once the first is dropped");
+        assert!(
+            SingleInstance::acquire(&name).is_some(),
+            "the name is free again once the first is dropped"
+        );
     }
 
     #[test]
@@ -390,7 +451,10 @@ mod tests {
     #[test]
     fn reports_the_windows_version() {
         let version = sysctl_string("kern.osproductversion").expect("Windows version");
-        assert!(version.starts_with("10 ") || version.starts_with("11 "), "{version}");
+        assert!(
+            version.starts_with("10 ") || version.starts_with("11 "),
+            "{version}"
+        );
         assert!(version.contains("(build "), "{version}");
     }
 

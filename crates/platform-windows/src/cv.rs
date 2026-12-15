@@ -54,23 +54,37 @@ impl Inner {
         if width == 0 || height == 0 {
             return None;
         }
-        let plane = |stride: usize, w: usize, h: usize| PlaneBuf { data: vec![0; stride * h], stride, width: w, height: h };
+        let plane = |stride: usize, w: usize, h: usize| PlaneBuf {
+            data: vec![0; stride * h],
+            stride,
+            width: w,
+            height: h,
+        };
         let planes = match format {
             kCVPixelFormatType_32BGRA => vec![plane(width * 4, width, height)],
             kCVPixelFormatType_OneComponent8 => vec![plane(width, width, height)],
-            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange | kCVPixelFormatType_420YpCbCr8BiPlanarFullRange => {
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+            | kCVPixelFormatType_420YpCbCr8BiPlanarFullRange => {
                 let (cw, ch) = (width.div_ceil(2), height.div_ceil(2));
                 vec![plane(width, width, height), plane(cw * 2, cw, ch)]
             }
             _ => return None,
         };
-        Some(Self { width, height, format, matrix, planes: OnceLock::from(planes), gpu: None })
+        Some(Self {
+            width,
+            height,
+            format,
+            matrix,
+            planes: OnceLock::from(planes),
+            gpu: None,
+        })
     }
 
     fn is_planar(&self) -> bool {
         matches!(
             self.format,
-            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange | kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+                | kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
         )
     }
 
@@ -80,12 +94,20 @@ impl Inner {
             return Some(planes);
         }
         let image = self.gpu.as_ref()?;
-        let sizes = [(self.width, self.height), (self.width.div_ceil(2), self.height.div_ceil(2))];
+        let sizes = [
+            (self.width, self.height),
+            (self.width.div_ceil(2), self.height.div_ceil(2)),
+        ];
         let planes = image
             .read()?
             .into_iter()
             .zip(sizes)
-            .map(|((data, stride), (width, height))| PlaneBuf { data, stride, width, height })
+            .map(|((data, stride), (width, height))| PlaneBuf {
+                data,
+                stride,
+                width,
+                height,
+            })
             .collect();
         Some(self.planes.get_or_init(|| planes))
     }
@@ -131,7 +153,9 @@ impl PixelBuffer {
 
     /// `None` when a GPU frame can't be read back.
     pub fn lock_read(&self) -> Option<ReadLock<'_>> {
-        Some(ReadLock { planes: self.0.planes()? })
+        Some(ReadLock {
+            planes: self.0.planes()?,
+        })
     }
 
     /// A BGRA frame kept in a GPU texture.
@@ -148,7 +172,11 @@ impl PixelBuffer {
     }
 
     /// An NV12 frame kept in a GPU texture.
-    pub(crate) fn from_gpu_nv12(image: Arc<GpuImage>, video_range: bool, matrix: ColorMatrix) -> Self {
+    pub(crate) fn from_gpu_nv12(
+        image: Arc<GpuImage>,
+        video_range: bool,
+        matrix: ColorMatrix,
+    ) -> Self {
         let (width, height) = image.size();
         let format = if video_range {
             kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
@@ -187,7 +215,9 @@ impl Plane<'_> {
     /// Up to `len` bytes of row `y`, clamped to the plane.
     pub fn row(&self, y: usize, len: usize) -> &[u8] {
         let start = y.saturating_mul(self.stride).min(self.data.len());
-        let end = start.saturating_add(len.min(self.stride)).min(self.data.len());
+        let end = start
+            .saturating_add(len.min(self.stride))
+            .min(self.data.len());
         &self.data[start..end]
     }
 }
@@ -206,7 +236,12 @@ pub struct ReadLock<'a> {
 impl ReadLock<'_> {
     pub fn plane(&self, index: usize) -> Option<Plane<'_>> {
         let p = self.planes.get(index)?;
-        Some(Plane { data: &p.data, stride: p.stride, width: p.width, height: p.height })
+        Some(Plane {
+            data: &p.data,
+            stride: p.stride,
+            width: p.width,
+            height: p.height,
+        })
     }
 }
 
@@ -243,7 +278,12 @@ pub struct WriteLock<'a> {
 impl WriteLock<'_> {
     pub fn plane_mut(&mut self, index: usize) -> Option<PlaneMut<'_>> {
         let p = self.buf.planes.get_mut()?.get_mut(index)?;
-        Some(PlaneMut { data: &mut p.data, stride: p.stride, width: p.width, height: p.height })
+        Some(PlaneMut {
+            data: &mut p.data,
+            stride: p.stride,
+            width: p.width,
+            height: p.height,
+        })
     }
 }
 
@@ -259,7 +299,12 @@ pub struct BufferPool {
 impl BufferPool {
     pub fn new(width: u32, height: u32, pixel_format: u32, matrix: ColorMatrix) -> Option<Self> {
         PixelBufferMut::new(width, height, pixel_format, matrix)?;
-        Some(Self { width, height, pixel_format, matrix })
+        Some(Self {
+            width,
+            height,
+            pixel_format,
+            matrix,
+        })
     }
 
     pub fn release_unused(&self) {}
@@ -279,7 +324,13 @@ mod tests {
 
     #[test]
     fn nv12_has_half_size_chroma_plane() {
-        let pool = BufferPool::new(1281, 721, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, ColorMatrix::Bt709).unwrap();
+        let pool = BufferPool::new(
+            1281,
+            721,
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            ColorMatrix::Bt709,
+        )
+        .unwrap();
         let frame = pool.next().unwrap();
         assert!(frame.is_planar() && !frame.is_bt601());
         let lock = frame.lock_read().unwrap();
@@ -291,10 +342,14 @@ mod tests {
 
     #[test]
     fn written_pixels_survive_sharing() {
-        let mut buf = PixelBufferMut::new(2, 2, kCVPixelFormatType_32BGRA, ColorMatrix::Bt709).unwrap();
+        let mut buf =
+            PixelBufferMut::new(2, 2, kCVPixelFormatType_32BGRA, ColorMatrix::Bt709).unwrap();
         buf.lock().unwrap().plane_mut(0).unwrap().data[4] = 200;
         let shared = buf.into_shared();
-        assert_eq!(shared.lock_read().unwrap().plane(0).unwrap().row(0, 8)[4], 200);
+        assert_eq!(
+            shared.lock_read().unwrap().plane(0).unwrap().row(0, 8)[4],
+            200
+        );
         assert_eq!(shared.clone(), shared);
     }
 

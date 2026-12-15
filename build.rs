@@ -1,7 +1,10 @@
 /// Ajustes que se incrustan al compilar (los leen `option_env!`). No van en el
 /// código: cada build usa los suyos, del entorno o de `.env.local` (ignorado por git).
-const BUILD_SETTINGS: [&str; 3] =
-    ["MIDULIVE_TWITCH_CLIENT_ID", "MIDULIVE_YOUTUBE_CLIENT_ID", "MIDULIVE_YOUTUBE_CLIENT_SECRET"];
+const BUILD_SETTINGS: [&str; 3] = [
+    "MIDULIVE_TWITCH_CLIENT_ID",
+    "MIDULIVE_YOUTUBE_CLIENT_ID",
+    "MIDULIVE_YOUTUBE_CLIENT_SECRET",
+];
 
 fn main() {
     let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
@@ -11,7 +14,10 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         let plist = root.join("resources/Info.plist");
         println!("cargo:rerun-if-changed={}", plist.display());
-        println!("cargo:rustc-link-arg-bins=-Wl,-sectcreate,__TEXT,__info_plist,{}", plist.display());
+        println!(
+            "cargo:rustc-link-arg-bins=-Wl,-sectcreate,__TEXT,__info_plist,{}",
+            plist.display()
+        );
     }
 
     // En Windows, el icono y el nombre del programa van como recursos dentro del .exe.
@@ -20,7 +26,9 @@ fn main() {
         if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
             windows_resources(&root);
         } else {
-            println!("cargo:warning=the icon and version resources need the MSVC toolchain: the .exe has no icon");
+            println!(
+                "cargo:warning=the icon and version resources need the MSVC toolchain: the .exe has no icon"
+            );
         }
     }
 
@@ -30,10 +38,14 @@ fn main() {
         println!("cargo:rerun-if-env-changed={key}");
     }
     let env_file = root.join(".env.local");
-    let Ok(text) = std::fs::read_to_string(&env_file) else { return };
+    let Ok(text) = std::fs::read_to_string(&env_file) else {
+        return;
+    };
     println!("cargo:rerun-if-changed={}", env_file.display());
     for line in text.lines().map(str::trim).filter(|l| !l.starts_with('#')) {
-        let Some((key, value)) = line.split_once('=') else { continue };
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
         let (key, value) = (key.trim(), value.trim().trim_matches('"'));
         if BUILD_SETTINGS.contains(&key) && !value.is_empty() && std::env::var_os(key).is_none() {
             println!("cargo:rustc-env={key}={value}");
@@ -49,7 +61,9 @@ fn windows_resources(root: &std::path::Path) {
     println!("cargo:rerun-if-changed={}", icon.display());
     println!("cargo:rerun-if-env-changed=RC");
     let Some(rc) = find_rc() else {
-        println!("cargo:warning=rc.exe not found (install the Windows SDK or set RC): the .exe has no icon");
+        println!(
+            "cargo:warning=rc.exe not found (install the Windows SDK or set RC): the .exe has no icon"
+        );
         return;
     };
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
@@ -94,7 +108,11 @@ END
         .arg(&script)
         .status()
         .unwrap_or_else(|e| panic!("could not run {}: {e}", rc.display()));
-    assert!(status.success(), "rc.exe could not compile {}", script.display());
+    assert!(
+        status.success(),
+        "rc.exe could not compile {}",
+        script.display()
+    );
     println!("cargo:rustc-link-arg-bins={}", res.display());
 }
 
@@ -111,8 +129,17 @@ fn find_rc() -> Option<std::path::PathBuf> {
     if on_path.is_some() {
         return on_path;
     }
-    let kits = std::path::PathBuf::from(std::env::var_os("ProgramFiles(x86)")?).join("Windows Kits/10/bin");
-    let mut versions: Vec<_> = std::fs::read_dir(kits).ok()?.flatten().map(|e| e.path()).collect();
+    let kits = std::path::PathBuf::from(std::env::var_os("ProgramFiles(x86)")?)
+        .join("Windows Kits/10/bin");
+    let mut versions: Vec<_> = std::fs::read_dir(kits)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
     versions.sort();
-    versions.into_iter().rev().map(|v| v.join("x64/rc.exe")).find(|rc| rc.is_file())
+    versions
+        .into_iter()
+        .rev()
+        .map(|v| v.join("x64/rc.exe"))
+        .find(|rc| rc.is_file())
 }

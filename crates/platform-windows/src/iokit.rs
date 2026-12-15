@@ -5,8 +5,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use windows::Win32::System::Performance::{
-    PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PdhAddEnglishCounterW, PdhCloseQuery,
-    PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhOpenQueryW,
+    PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PdhAddEnglishCounterW,
+    PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhOpenQueryW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -44,7 +44,13 @@ impl Engines {
                 return None;
             }
             // The English path works on any system language.
-            if PdhAddEnglishCounterW(query, w!(r"\GPU Engine(*)\Utilization Percentage"), 0, &mut counter) != 0 {
+            if PdhAddEnglishCounterW(
+                query,
+                w!(r"\GPU Engine(*)\Utilization Percentage"),
+                0,
+                &mut counter,
+            ) != 0
+            {
                 PdhCloseQuery(query);
                 return None;
             }
@@ -62,14 +68,27 @@ impl Engines {
                 return None;
             }
             let (mut size, mut count) = (0u32, 0u32);
-            if PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, None) != PDH_MORE_DATA
+            if PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_DOUBLE,
+                &mut size,
+                &mut count,
+                None,
+            ) != PDH_MORE_DATA
             {
                 return None;
             }
             // u64 storage keeps the item array aligned; the names follow it in the same buffer.
             let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
             let items = buffer.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
-            if PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, Some(items)) != 0 {
+            if PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_DOUBLE,
+                &mut size,
+                &mut count,
+                Some(items),
+            ) != 0
+            {
                 return None;
             }
             let items = std::slice::from_raw_parts(items, count as usize);
@@ -77,7 +96,12 @@ impl Engines {
                 items
                     .iter()
                     .filter(|item| item.FmtValue.CStatus == 0)
-                    .map(|item| (item.szName.to_string().unwrap_or_default(), item.FmtValue.Anonymous.doubleValue))
+                    .map(|item| {
+                        (
+                            item.szName.to_string().unwrap_or_default(),
+                            item.FmtValue.Anonymous.doubleValue,
+                        )
+                    })
                     .collect(),
             )
         }
@@ -100,7 +124,10 @@ fn busiest_engine(instances: &[(String, f64)]) -> Option<f32> {
         let engine = name.find("luid_").map_or(name.as_str(), |at| &name[at..]);
         *engines.entry(engine).or_default() += value;
     }
-    engines.into_values().reduce(f64::max).map(|u| u.clamp(0.0, 100.0) as f32)
+    engines
+        .into_values()
+        .reduce(f64::max)
+        .map(|u| u.clamp(0.0, 100.0) as f32)
 }
 
 /// GPU utilization percentage of the busiest engine on any adapter. The
@@ -116,7 +143,9 @@ pub fn accelerator_utilization(_registry_id: Option<u64>) -> Option<f32> {
     if open {
         *state = Engines::open().map_or_else(|| State::Unavailable(Instant::now()), State::Ready);
     }
-    let State::Ready(engines) = &*state else { return None };
+    let State::Ready(engines) = &*state else {
+        return None;
+    };
     busiest_engine(&engines.sample()?)
 }
 
@@ -127,9 +156,18 @@ mod tests {
     #[test]
     fn busiest_engine_adds_up_processes_per_engine() {
         let instances = [
-            ("pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D".to_string(), 30.0),
-            ("pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D".to_string(), 25.0),
-            ("pid_1_luid_0x0_0x1_phys_0_eng_3_engtype_VideoEncode".to_string(), 40.0),
+            (
+                "pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D".to_string(),
+                30.0,
+            ),
+            (
+                "pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D".to_string(),
+                25.0,
+            ),
+            (
+                "pid_1_luid_0x0_0x1_phys_0_eng_3_engtype_VideoEncode".to_string(),
+                40.0,
+            ),
         ];
         assert_eq!(busiest_engine(&instances), Some(55.0));
         assert_eq!(busiest_engine(&[]), None);

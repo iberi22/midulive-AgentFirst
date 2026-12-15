@@ -10,10 +10,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Diagnostics::Debug::{
-    EXCEPTION_POINTERS, LPTOP_LEVEL_EXCEPTION_FILTER, MINIDUMP_EXCEPTION_INFORMATION, MINIDUMP_TYPE,
-    MiniDumpWithThreadInfo, MiniDumpWithUnloadedModules, MiniDumpWriteDump, SetUnhandledExceptionFilter,
+    EXCEPTION_POINTERS, LPTOP_LEVEL_EXCEPTION_FILTER, MINIDUMP_EXCEPTION_INFORMATION,
+    MINIDUMP_TYPE, MiniDumpWithThreadInfo, MiniDumpWithUnloadedModules, MiniDumpWriteDump,
+    SetUnhandledExceptionFilter,
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId,
+};
 
 /// Dumps kept in the folder, counting the one the next crash writes.
 const KEEP_DUMPS: usize = 5;
@@ -47,7 +50,10 @@ pub fn write_crash_dumps(dir: &Path, after: fn()) {
     }
     let _ = AFTER.set(after);
     prune(dir);
-    if let Ok(handle) = std::thread::Builder::new().name("crash-dump".into()).spawn(dump_on_crash) {
+    if let Ok(handle) = std::thread::Builder::new()
+        .name("crash-dump".into())
+        .spawn(dump_on_crash)
+    {
         let _ = DUMPER.set(handle.thread().clone());
     }
     // SAFETY: on_crash has the signature the filter expects and only reads
@@ -86,11 +92,16 @@ fn dump_on_crash() {
         std::thread::park();
     }
     if let Some(dir) = DIR.get() {
-        let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
         // SAFETY: plain query of the current process id.
         let pid = unsafe { GetCurrentProcessId() };
         let path = dir.join(format!("{PREFIX}{secs}-{pid}.dmp"));
-        let exception = (CRASHED_THREAD.load(Ordering::SeqCst), EXCEPTION.load(Ordering::SeqCst).cast_const());
+        let exception = (
+            CRASHED_THREAD.load(Ordering::SeqCst),
+            EXCEPTION.load(Ordering::SeqCst).cast_const(),
+        );
         match write_minidump(&path, Some(exception)) {
             Ok(()) => log::error!("Midulive crashed; dump written to {}", path.display()),
             Err(e) => log::error!("Midulive crashed; could not write a dump: {e}"),
@@ -105,7 +116,10 @@ fn dump_on_crash() {
 /// Writes a minidump of this process to `path`. `exception` is the id of the
 /// thread that crashed and the exception it raised, if any; without it the
 /// dump shows the threads where they are now.
-pub fn write_minidump(path: &Path, exception: Option<(u32, *const EXCEPTION_POINTERS)>) -> windows::core::Result<()> {
+pub fn write_minidump(
+    path: &Path,
+    exception: Option<(u32, *const EXCEPTION_POINTERS)>,
+) -> windows::core::Result<()> {
     let file = std::fs::File::create(path)?;
     let exception = exception.map(|(thread, pointers)| MINIDUMP_EXCEPTION_INFORMATION {
         ThreadId: thread,
@@ -130,12 +144,16 @@ pub fn write_minidump(path: &Path, exception: Option<(u32, *const EXCEPTION_POIN
 
 /// Deletes the oldest dumps so that, with the next one, `KEEP_DUMPS` remain.
 fn prune(dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut dumps: Vec<PathBuf> = entries
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
             p.extension().is_some_and(|x| x == "dmp")
-                && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(PREFIX))
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with(PREFIX))
         })
         .collect();
     // Names start with the unix time, so name order is age order.
@@ -205,8 +223,15 @@ mod tests {
         std::fs::write(dir.join("midulive.log"), b"log").unwrap();
         prune(&dir);
         let left = dumps(&dir);
-        assert_eq!(left.len(), KEEP_DUMPS - 1, "room is left for the next crash");
-        assert!(left[0].ends_with(format!("midulive-crash-{:04}.dmp", 4)), "{left:?}");
+        assert_eq!(
+            left.len(),
+            KEEP_DUMPS - 1,
+            "room is left for the next crash"
+        );
+        assert!(
+            left[0].ends_with(format!("midulive-crash-{:04}.dmp", 4)),
+            "{left:?}"
+        );
         assert!(dir.join("midulive.log").exists(), "other files stay");
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -227,7 +252,11 @@ mod tests {
         }
         let dir = scratch("stuck");
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "crash::tests::a_stuck_hook_does_not_keep_the_crashed_process_alive", "--nocapture"])
+            .args([
+                "--exact",
+                "crash::tests::a_stuck_hook_does_not_keep_the_crashed_process_alive",
+                "--nocapture",
+            ])
             .args(["--test-threads=1"])
             .env(CHILD_DIR, &dir)
             .stdout(std::process::Stdio::null())
@@ -247,7 +276,11 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(50));
         };
-        assert_eq!(status.code().map(|c| c as u32), Some(0xC000_0005), "the child dies of the access violation");
+        assert_eq!(
+            status.code().map(|c| c as u32),
+            Some(0xC000_0005),
+            "the child dies of the access violation"
+        );
         assert_eq!(dumps(&dir).len(), 1, "the dump is written before the hook");
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -257,16 +290,25 @@ mod tests {
         if let Some(dir) = std::env::var_os(CHILD_DIR) {
             let dir = PathBuf::from(dir);
             write_crash_dumps(&dir, || {
-                let _ =
-                    std::fs::write(std::path::Path::new(&std::env::var_os(CHILD_DIR).unwrap()).join("hook"), b"ran");
+                let _ = std::fs::write(
+                    std::path::Path::new(&std::env::var_os(CHILD_DIR).unwrap()).join("hook"),
+                    b"ran",
+                );
             });
             // SAFETY: none; this child process is meant to crash here.
             unsafe { std::ptr::null::<u8>().read_volatile() };
             unreachable!();
         }
         let dir = scratch("child");
-        let status = run_alone("crash::tests::an_access_violation_leaves_a_dump_and_runs_the_hook", &dir);
-        assert_eq!(status.code().map(|c| c as u32), Some(0xC000_0005), "the child dies of the access violation");
+        let status = run_alone(
+            "crash::tests::an_access_violation_leaves_a_dump_and_runs_the_hook",
+            &dir,
+        );
+        assert_eq!(
+            status.code().map(|c| c as u32),
+            Some(0xC000_0005),
+            "the child dies of the access violation"
+        );
         let found = dumps(&dir);
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(&std::fs::read(&found[0]).unwrap()[..4], b"MDMP");

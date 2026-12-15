@@ -75,12 +75,14 @@ impl Version {
 impl Ord for Version {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         // Con los mismos números, la versión final va después de sus betas.
-        self.numbers.cmp(&other.numbers).then_with(|| match (&self.pre, &other.pre) {
-            (None, None) => std::cmp::Ordering::Equal,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (Some(a), Some(b)) => a.cmp(b),
-        })
+        self.numbers
+            .cmp(&other.numbers)
+            .then_with(|| match (&self.pre, &other.pre) {
+                (None, None) => std::cmp::Ordering::Equal,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (Some(a), Some(b)) => a.cmp(b),
+            })
     }
 }
 
@@ -155,10 +157,26 @@ pub fn check(current: &Version) -> Result<Option<Release>> {
         return Ok(None);
     }
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
-    let resp = http::request("GET", &url, &[("X-GitHub-Api-Version", "2022-11-28")], http::Body::None)
-        .context(tr("No se pudo consultar la última versión", "Could not look up the latest version"))?;
+    let resp = http::request(
+        "GET",
+        &url,
+        &[("X-GitHub-Api-Version", "2022-11-28")],
+        http::Body::None,
+    )
+    .context(tr(
+        "No se pudo consultar la última versión",
+        "Could not look up the latest version",
+    ))?;
     if !resp.ok() {
-        bail!("{}", trf!("GitHub respondió {}: {}", "GitHub answered {}: {}", resp.status, resp.error_message()));
+        bail!(
+            "{}",
+            trf!(
+                "GitHub respondió {}: {}",
+                "GitHub answered {}: {}",
+                resp.status,
+                resp.error_message()
+            )
+        );
     }
     newer_release(resp.json()?, current)
 }
@@ -180,14 +198,30 @@ fn zip_name(version: &Version) -> String {
 }
 
 fn newer_release(release: GitHubRelease, current: &Version) -> Result<Option<Release>> {
-    let version = Version::parse(&release.tag_name)
-        .ok_or_else(|| anyhow!(trf!("Versión no válida: {}", "Invalid version: {}", release.tag_name)))?;
+    let version = Version::parse(&release.tag_name).ok_or_else(|| {
+        anyhow!(trf!(
+            "Versión no válida: {}",
+            "Invalid version: {}",
+            release.tag_name
+        ))
+    })?;
     if release.draft || release.prerelease || version <= *current {
         return Ok(None);
     }
     let zip_name = zip_name(&version);
-    let asset = |name: &str| release.assets.iter().find(|a| a.name == name).map(|a| a.browser_download_url.clone());
-    let missing = || anyhow!(trf!("La versión {version} no trae {zip_name}", "Version {version} has no {zip_name}"));
+    let asset = |name: &str| {
+        release
+            .assets
+            .iter()
+            .find(|a| a.name == name)
+            .map(|a| a.browser_download_url.clone())
+    };
+    let missing = || {
+        anyhow!(trf!(
+            "La versión {version} no trae {zip_name}",
+            "Version {version} has no {zip_name}"
+        ))
+    };
     Ok(Some(Release {
         zip_url: asset(&zip_name).ok_or_else(missing)?,
         sha256_url: asset(&format!("{zip_name}.sha256")).ok_or_else(missing)?,
@@ -213,10 +247,26 @@ pub struct Changes {
 /// más nueva a la más antigua.
 pub fn changes_between(from: &Version, to: &Version) -> Result<Vec<Changes>> {
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
-    let resp = http::request("GET", &url, &[("X-GitHub-Api-Version", "2022-11-28")], http::Body::None)
-        .context(tr("No se pudieron leer las novedades", "Could not read what's new"))?;
+    let resp = http::request(
+        "GET",
+        &url,
+        &[("X-GitHub-Api-Version", "2022-11-28")],
+        http::Body::None,
+    )
+    .context(tr(
+        "No se pudieron leer las novedades",
+        "Could not read what's new",
+    ))?;
     if !resp.ok() {
-        bail!("{}", trf!("GitHub respondió {}: {}", "GitHub answered {}: {}", resp.status, resp.error_message()));
+        bail!(
+            "{}",
+            trf!(
+                "GitHub respondió {}: {}",
+                "GitHub answered {}: {}",
+                resp.status,
+                resp.error_message()
+            )
+        );
     }
     Ok(select_changes(resp.json()?, from, to))
 }
@@ -229,7 +279,9 @@ fn select_changes(releases: Vec<GitHubRelease>, from: &Version, to: &Version) ->
             let version = Version::parse(&release.tag_name)?;
             (version > *from && version <= *to).then(|| Changes {
                 sections: note_sections(release.body.as_deref().unwrap_or_default()),
-                date: release.published_at.and_then(|date| date.get(..10).map(str::to_string)),
+                date: release
+                    .published_at
+                    .and_then(|date| date.get(..10).map(str::to_string)),
                 page: release.html_url,
                 version,
             })
@@ -249,7 +301,9 @@ pub fn note_sections(notes: &str) -> Vec<(String, Vec<String>)> {
             title = heading.trim().to_string();
             continue;
         }
-        let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) else { continue };
+        let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) else {
+            continue;
+        };
         if title.eq_ignore_ascii_case("install") || item.trim().is_empty() {
             continue;
         }
@@ -285,11 +339,17 @@ fn installed_app(exe: &Path) -> Option<PathBuf> {
 /// casos sólo queda descargarla a mano desde la página de la release.
 pub fn install_blocker(app: Option<&Path>) -> Option<&'static str> {
     let Some(app) = app else {
-        return Some(tr("Midulive no se está ejecutando desde su app.", "Midulive isn't running from its app."));
+        return Some(tr(
+            "Midulive no se está ejecutando desde su app.",
+            "Midulive isn't running from its app.",
+        ));
     };
     // macOS abre las apps que no se han movido de la carpeta de la descarga
     // desde una copia temporal de sólo lectura.
-    if app.components().any(|c| c.as_os_str() == "AppTranslocation") {
+    if app
+        .components()
+        .any(|c| c.as_os_str() == "AppTranslocation")
+    {
         return Some(tr(
             "Mueve Midulive a la carpeta Aplicaciones para poder actualizarla desde la app.",
             "Move Midulive to the Applications folder to update it from the app.",
@@ -329,7 +389,11 @@ fn staging_dir(app: &Path) -> PathBuf {
 /// Descarga `release`, comprueba que es íntegra, nuestra y notarizada, y la deja
 /// lista junto a `app` para [`install`]. `progress(recibido, total)` informa de
 /// la descarga.
-pub fn prepare(release: &Release, app: &Path, progress: &mut dyn FnMut(usize, Option<usize>)) -> Result<PathBuf> {
+pub fn prepare(
+    release: &Release,
+    app: &Path,
+    progress: &mut dyn FnMut(usize, Option<usize>),
+) -> Result<PathBuf> {
     let zip = http::download_with_progress(&release.zip_url, MAX_DOWNLOAD, progress)?;
     let expected = http::download(&release.sha256_url)?;
     let expected = String::from_utf8_lossy(&expected);
@@ -337,7 +401,10 @@ pub fn prepare(release: &Release, app: &Path, progress: &mut dyn FnMut(usize, Op
     ensure!(
         expected.eq_ignore_ascii_case(&sha256_hex(&zip)),
         "{}",
-        tr("La descarga no coincide con su SHA-256", "The download doesn't match its SHA-256")
+        tr(
+            "La descarga no coincide con su SHA-256",
+            "The download doesn't match its SHA-256"
+        )
     );
 
     let stage = staging_dir(app);
@@ -354,14 +421,26 @@ pub fn prepare(release: &Release, app: &Path, progress: &mut dyn FnMut(usize, Op
 #[cfg(not(windows))]
 fn unzip(zip_path: &Path, stage: &Path) -> Result<PathBuf> {
     let unzipped = stage.join("app");
-    run(Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(zip_path).arg(&unzipped))
-        .context(tr("No se pudo descomprimir la versión nueva", "Could not unzip the new version"))?;
+    run(Command::new("/usr/bin/ditto")
+        .args(["-x", "-k"])
+        .arg(zip_path)
+        .arg(&unzipped))
+    .context(tr(
+        "No se pudo descomprimir la versión nueva",
+        "Could not unzip the new version",
+    ))?;
     let _ = std::fs::remove_file(zip_path);
-    let entries: Vec<_> = std::fs::read_dir(&unzipped)?.filter_map(|e| e.ok()).map(|e| e.file_name()).collect();
+    let entries: Vec<_> = std::fs::read_dir(&unzipped)?
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name())
+        .collect();
     ensure!(
         entries == [APP_NAME],
         "{}",
-        tr("El zip no contiene sólo Midulive.app", "The zip doesn't contain only Midulive.app")
+        tr(
+            "El zip no contiene sólo Midulive.app",
+            "The zip doesn't contain only Midulive.app"
+        )
     );
     Ok(unzipped.join(APP_NAME))
 }
@@ -372,20 +451,31 @@ fn unzip(zip_path: &Path, stage: &Path) -> Result<PathBuf> {
     let new_app = stage.join(APP_NAME);
     std::fs::create_dir_all(&new_app)?;
     // El tar de Windows (bsdtar) lee zip y no escribe fuera de la carpeta de destino.
-    run(Command::new(system32("tar.exe")).arg("-xf").arg(zip_path).arg("-C").arg(&new_app))
-        .context(tr("No se pudo descomprimir la versión nueva", "Could not unzip the new version"))?;
+    run(Command::new(system32("tar.exe"))
+        .arg("-xf")
+        .arg(zip_path)
+        .arg("-C")
+        .arg(&new_app))
+    .context(tr(
+        "No se pudo descomprimir la versión nueva",
+        "Could not unzip the new version",
+    ))?;
     let _ = std::fs::remove_file(zip_path);
     ensure!(
         new_app.join(EXE_NAME).is_file(),
         "{}",
-        tr("El zip no contiene midulive.exe", "The zip doesn't contain midulive.exe")
+        tr(
+            "El zip no contiene midulive.exe",
+            "The zip doesn't contain midulive.exe"
+        )
     );
     Ok(new_app)
 }
 
 #[cfg(windows)]
 fn system32(program: &str) -> PathBuf {
-    let root = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    let root =
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
     root.join("System32").join(program)
 }
 
@@ -394,11 +484,19 @@ fn system32(program: &str) -> PathBuf {
 #[cfg(not(windows))]
 fn verify(app: &Path, version: &Version) -> Result<()> {
     let plist = app.join("Contents/Info.plist");
-    let found = output(Command::new("/usr/bin/plutil").args(["-extract", "CFBundleShortVersionString", "raw", "-o", "-"]).arg(plist))?;
+    let found = output(
+        Command::new("/usr/bin/plutil")
+            .args(["-extract", "CFBundleShortVersionString", "raw", "-o", "-"])
+            .arg(plist),
+    )?;
     ensure!(
         Version::parse(&found).as_ref() == Some(version),
         "{}",
-        trf!("La app descargada es la versión {}, no la {version}", "The downloaded app is version {}, not {version}", found.trim())
+        trf!(
+            "La app descargada es la versión {}, no la {version}",
+            "The downloaded app is version {}, not {version}",
+            found.trim()
+        )
     );
     let requirement = format!(
         "=anchor apple generic and identifier \"{BUNDLE_ID}\" \
@@ -406,10 +504,20 @@ fn verify(app: &Path, version: &Version) -> Result<()> {
          and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
          and certificate leaf[subject.OU] = \"{TEAM_ID}\""
     );
-    run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict", "-R", &requirement]).arg(app))
-        .context(tr("La app descargada no está firmada por Midulive", "The downloaded app isn't signed by Midulive"))?;
-    run(Command::new("/usr/sbin/spctl").args(["--assess", "--type", "execute"]).arg(app))
-        .context(tr("Apple no ha notarizado la app descargada", "Apple hasn't notarized the downloaded app"))?;
+    run(Command::new("/usr/bin/codesign")
+        .args(["--verify", "--deep", "--strict", "-R", &requirement])
+        .arg(app))
+    .context(tr(
+        "La app descargada no está firmada por Midulive",
+        "The downloaded app isn't signed by Midulive",
+    ))?;
+    run(Command::new("/usr/sbin/spctl")
+        .args(["--assess", "--type", "execute"])
+        .arg(app))
+    .context(tr(
+        "Apple no ha notarizado la app descargada",
+        "Apple hasn't notarized the downloaded app",
+    ))?;
     Ok(())
 }
 
@@ -440,13 +548,23 @@ fn signature_report(app: &Path) -> Result<String> {
     "#;
     output(
         Command::new(system32(r"WindowsPowerShell\v1.0\powershell.exe"))
-            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                SCRIPT,
+            ])
             .env("MIDULIVE_VERIFY_DIR", app)
             // Abierta desde PowerShell 7, la app hereda sus rutas de módulos y
             // Windows PowerShell no puede cargar el que trae Get-AuthenticodeSignature.
             .env_remove("PSModulePath"),
     )
-    .context(tr("No se pudo comprobar la firma de la versión nueva", "Could not check the new version's signature"))
+    .context(tr(
+        "No se pudo comprobar la firma de la versión nueva",
+        "Could not check the new version's signature",
+    ))
 }
 
 /// Acepta el informe de [`signature_report`] sólo si es de `version` y todos los
@@ -456,18 +574,31 @@ fn check_signatures(report: &str, publisher: &str, version: &Version) -> Result<
     ensure!(
         !publisher.is_empty(),
         "{}",
-        tr("No hay publicador con el que comprobar la firma", "There's no publisher to check the signature against")
+        tr(
+            "No hay publicador con el que comprobar la firma",
+            "There's no publisher to check the signature against"
+        )
     );
     let mut found = None;
     let mut programs = 0;
-    for line in report.lines().map(|line| line.trim_end_matches('\r')).filter(|line| !line.is_empty()) {
+    for line in report
+        .lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .filter(|line| !line.is_empty())
+    {
         match line.split('\t').collect::<Vec<_>>().as_slice() {
             ["version", text] => found = Some(text.trim().to_string()),
             ["file", name, status, subject] => {
                 ensure!(
                     *status == "Valid" && *subject == publisher,
                     "{}",
-                    trf!("{} no está firmado por {} ({})", "{} isn't signed by {} ({})", name, publisher, status)
+                    trf!(
+                        "{} no está firmado por {} ({})",
+                        "{} isn't signed by {} ({})",
+                        name,
+                        publisher,
+                        status
+                    )
                 );
                 programs += 1;
             }
@@ -481,7 +612,14 @@ fn check_signatures(report: &str, publisher: &str, version: &Version) -> Result<
             ),
         }
     }
-    ensure!(programs > 0, "{}", tr("La versión nueva no trae programas", "The new version has no programs"));
+    ensure!(
+        programs > 0,
+        "{}",
+        tr(
+            "La versión nueva no trae programas",
+            "The new version has no programs"
+        )
+    );
     let found = found.unwrap_or_default();
     ensure!(
         Version::parse(&found).as_ref() == Some(version),
@@ -534,12 +672,16 @@ pub fn install_when_closed(new_app: &Path, app: &Path) -> Result<()> {
     // desde ahí), que si no, no se podría mover.
     #[cfg(windows)]
     {
-        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0000_0008 /* DETACHED_PROCESS */);
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            0x0000_0008, /* DETACHED_PROCESS */
+        );
         command.current_dir(exe.parent().unwrap_or(new_app));
     }
-    command
-        .spawn()
-        .context(tr("No se pudo programar la instalación", "Could not schedule the installation"))?;
+    command.spawn().context(tr(
+        "No se pudo programar la instalación",
+        "Could not schedule the installation",
+    ))?;
     Ok(())
 }
 
@@ -548,9 +690,11 @@ pub fn install_when_closed(new_app: &Path, app: &Path) -> Result<()> {
 /// abre la de antes y lo deja anotado para que lo cuente al abrirse.
 pub fn finish(args: &[String]) -> i32 {
     let at = args.iter().position(|a| a == FINISH_FLAG).unwrap_or(0);
-    let (Some(pid), Some(new_app), Some(app)) =
-        (args.get(at + 1).and_then(|p| p.parse::<u32>().ok()), args.get(at + 2), args.get(at + 3))
-    else {
+    let (Some(pid), Some(new_app), Some(app)) = (
+        args.get(at + 1).and_then(|p| p.parse::<u32>().ok()),
+        args.get(at + 2),
+        args.get(at + 3),
+    ) else {
         log::error!("{FINISH_FLAG}: argumentos no válidos: {args:?}");
         return 2;
     };
@@ -558,7 +702,11 @@ pub fn finish(args: &[String]) -> i32 {
     // Sólo se trabaja dentro de la carpeta de actualizaciones de esa app.
     let stage = staging_dir(app);
     if !new_app.starts_with(&stage) || new_app.file_name() != Some(APP_NAME.as_ref()) {
-        log::error!("{FINISH_FLAG}: {} no está en {}", new_app.display(), stage.display());
+        log::error!(
+            "{FINISH_FLAG}: {} no está en {}",
+            new_app.display(),
+            stage.display()
+        );
         return 2;
     }
     let deadline = std::time::Instant::now() + WAIT_FOR_EXIT;
@@ -582,7 +730,13 @@ pub fn finish(args: &[String]) -> i32 {
         Err(error) => {
             log::error!("No se pudo reemplazar {}: {error}", app.display());
             if let Some(marker) = failure_marker() {
-                let _ = std::fs::write(marker, trf!("No se pudo reemplazar la app: {error}", "Could not replace the app: {error}"));
+                let _ = std::fs::write(
+                    marker,
+                    trf!(
+                        "No se pudo reemplazar la app: {error}",
+                        "Could not replace the app: {error}"
+                    ),
+                );
             }
         }
     }
@@ -618,7 +772,15 @@ fn keep_install_record(previous: &Path, app: &Path) {
     if run(Command::new(system32("reg.exe")).args(["query", key])).is_ok() {
         // Este proceso es el programa nuevo.
         let version = Version::current().to_string();
-        let _ = run(Command::new(system32("reg.exe")).args(["add", key, "/v", "DisplayVersion", "/d", &version, "/f"]));
+        let _ = run(Command::new(system32("reg.exe")).args([
+            "add",
+            key,
+            "/v",
+            "DisplayVersion",
+            "/d",
+            &version,
+            "/f",
+        ]));
     }
 }
 
@@ -681,13 +843,19 @@ fn clean(stage: &Path) {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Ejecuta una herramienta del sistema; si falla, el error lleva lo que dijo.
 fn output(command: &mut Command) -> Result<String> {
     let program = command.get_program().to_string_lossy().into_owned();
-    let out = command.stdin(Stdio::null()).output().with_context(|| program.clone())?;
+    let out = command
+        .stdin(Stdio::null())
+        .output()
+        .with_context(|| program.clone())?;
     if !out.status.success() {
         bail!("{program}: {}", String::from_utf8_lossy(&out.stderr).trim());
     }
@@ -730,7 +898,10 @@ mod tests {
             published_at: Some(format!("2026-12-1{}T20:00:00Z", tag.len() % 10)),
             assets: assets
                 .iter()
-                .map(|name| GitHubAsset { name: name.to_string(), browser_download_url: format!("https://example.com/{name}") })
+                .map(|name| GitHubAsset {
+                    name: name.to_string(),
+                    browser_download_url: format!("https://example.com/{name}"),
+                })
                 .collect(),
         }
     }
@@ -740,19 +911,43 @@ mod tests {
         let name = zip_name(&v("0.4.0"));
         let sum = format!("{name}.sha256");
         let zip = [name.as_str(), sum.as_str()];
-        let release = newer_release(github("v0.4.0", &zip), &v("0.3.0")).unwrap().unwrap();
+        let release = newer_release(github("v0.4.0", &zip), &v("0.3.0"))
+            .unwrap()
+            .unwrap();
         assert_eq!(release.version, v("0.4.0"));
         assert_eq!(release.zip_url, format!("https://example.com/{name}"));
         assert_eq!(release.sha256_url, format!("https://example.com/{sum}"));
-        let other = ["Midulive-0.4.0-linux-x64.zip", "Midulive-0.4.0-linux-x64.zip.sha256"];
-        assert!(newer_release(github("v0.4.0", &other), &v("0.3.0")).is_err(), "sin el zip de este sistema");
+        let other = [
+            "Midulive-0.4.0-linux-x64.zip",
+            "Midulive-0.4.0-linux-x64.zip.sha256",
+        ];
+        assert!(
+            newer_release(github("v0.4.0", &other), &v("0.3.0")).is_err(),
+            "sin el zip de este sistema"
+        );
         assert_eq!(release.notes, "## New\n\n- something");
-        assert!(newer_release(github("v0.4.0", &zip), &v("0.4.0")).unwrap().is_none(), "la misma");
-        assert!(newer_release(github("v0.4.0", &zip), &v("0.5.0")).unwrap().is_none(), "una anterior");
-        assert!(newer_release(github("v0.4.0", &zip[..1]), &v("0.3.0")).is_err(), "sin su SHA-256");
+        assert!(
+            newer_release(github("v0.4.0", &zip), &v("0.4.0"))
+                .unwrap()
+                .is_none(),
+            "la misma"
+        );
+        assert!(
+            newer_release(github("v0.4.0", &zip), &v("0.5.0"))
+                .unwrap()
+                .is_none(),
+            "una anterior"
+        );
+        assert!(
+            newer_release(github("v0.4.0", &zip[..1]), &v("0.3.0")).is_err(),
+            "sin su SHA-256"
+        );
         let mut pre = github("v0.4.0", &zip);
         pre.prerelease = true;
-        assert!(newer_release(pre, &v("0.3.0")).unwrap().is_none(), "las betas no se ofrecen");
+        assert!(
+            newer_release(pre, &v("0.3.0")).unwrap().is_none(),
+            "las betas no se ofrecen"
+        );
     }
 
     #[test]
@@ -763,7 +958,10 @@ mod tests {
             {"name":"ZIP.sha256","browser_download_url":"https://x/s"}]}"#;
         let json = json.replace("ZIP", &zip_name(&v("0.3.0")));
         let release: GitHubRelease = serde_json::from_str(&json).unwrap();
-        assert_eq!(newer_release(release, &v("0.2.0")).unwrap().unwrap().notes, "");
+        assert_eq!(
+            newer_release(release, &v("0.2.0")).unwrap().unwrap().notes,
+            ""
+        );
     }
 
     #[test]
@@ -773,7 +971,13 @@ mod tests {
         assert_eq!(
             note_sections(notes),
             [
-                ("New".to_string(), vec!["stream to Facebook".to_string(), "redesign Settings".to_string()]),
+                (
+                    "New".to_string(),
+                    vec![
+                        "stream to Facebook".to_string(),
+                        "redesign Settings".to_string()
+                    ]
+                ),
                 ("Fixes".to_string(), vec!["fix the chat".to_string()]),
             ]
         );
@@ -782,19 +986,38 @@ mod tests {
 
     #[test]
     fn collects_the_versions_in_between() {
-        let releases = ["v0.1.0", "v0.4.0", "v0.2.0", "v0.3.0", "v0.5.0", "first-live-stream"].map(|tag| github(tag, &[]));
+        let releases = [
+            "v0.1.0",
+            "v0.4.0",
+            "v0.2.0",
+            "v0.3.0",
+            "v0.5.0",
+            "first-live-stream",
+        ]
+        .map(|tag| github(tag, &[]));
         let versions = |from: &str, to: &str| {
-            select_changes(releases.iter().map(|r| github(&r.tag_name, &[])).collect(), &v(from), &v(to))
-                .into_iter()
-                .map(|c| c.version.to_string())
-                .collect::<Vec<_>>()
+            select_changes(
+                releases.iter().map(|r| github(&r.tag_name, &[])).collect(),
+                &v(from),
+                &v(to),
+            )
+            .into_iter()
+            .map(|c| c.version.to_string())
+            .collect::<Vec<_>>()
         };
-        assert_eq!(versions("0.1.0", "0.4.0"), ["0.4.0", "0.3.0", "0.2.0"], "de la más nueva a la más antigua");
+        assert_eq!(
+            versions("0.1.0", "0.4.0"),
+            ["0.4.0", "0.3.0", "0.2.0"],
+            "de la más nueva a la más antigua"
+        );
         assert_eq!(versions("0.3.0", "0.4.0"), ["0.4.0"]);
         assert!(versions("0.4.0", "0.4.0").is_empty());
         let changes = select_changes(vec![github("v0.4.0", &[])], &v("0.3.0"), &v("0.4.0"));
         assert_eq!(changes[0].date.as_deref(), Some("2026-12-16"));
-        assert_eq!(changes[0].sections, [("New".to_string(), vec!["something".to_string()])]);
+        assert_eq!(
+            changes[0].sections,
+            [("New".to_string(), vec!["something".to_string()])]
+        );
     }
 
     #[test]
@@ -812,7 +1035,10 @@ mod tests {
 
     #[test]
     fn hashes() {
-        assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 
     #[test]
@@ -825,29 +1051,60 @@ mod tests {
             &format!("file\tmidulive.exe\tValid\t{publisher}"),
         ]);
         assert!(check_signatures(&good, publisher, &v("0.5.0")).is_ok());
-        assert!(check_signatures(&good, "", &v("0.5.0")).is_err(), "sin publicador no se acepta nada");
-        assert!(check_signatures(&good, "CN=Otro", &v("0.5.0")).is_err(), "de otro publicador");
-        assert!(check_signatures(&good, publisher, &v("0.6.0")).is_err(), "otra versión");
+        assert!(
+            check_signatures(&good, "", &v("0.5.0")).is_err(),
+            "sin publicador no se acepta nada"
+        );
+        assert!(
+            check_signatures(&good, "CN=Otro", &v("0.5.0")).is_err(),
+            "de otro publicador"
+        );
+        assert!(
+            check_signatures(&good, publisher, &v("0.6.0")).is_err(),
+            "otra versión"
+        );
         let unsigned = report(&["version\t0.5.0", "file\tmidulive.exe\tNotSigned\t"]);
-        assert!(check_signatures(&unsigned, publisher, &v("0.5.0")).is_err(), "sin firmar");
-        let tampered = report(&["version\t0.5.0", &format!("file\tmidulive.exe\tHashMismatch\t{publisher}")]);
-        assert!(check_signatures(&tampered, publisher, &v("0.5.0")).is_err(), "alterado tras firmarlo");
+        assert!(
+            check_signatures(&unsigned, publisher, &v("0.5.0")).is_err(),
+            "sin firmar"
+        );
+        let tampered = report(&[
+            "version\t0.5.0",
+            &format!("file\tmidulive.exe\tHashMismatch\t{publisher}"),
+        ]);
+        assert!(
+            check_signatures(&tampered, publisher, &v("0.5.0")).is_err(),
+            "alterado tras firmarlo"
+        );
         let extra_dll = report(&[
             "version\t0.5.0",
             &format!("file\tmidulive.exe\tValid\t{publisher}"),
             "file\tevil.dll\tNotSigned\t",
         ]);
-        assert!(check_signatures(&extra_dll, publisher, &v("0.5.0")).is_err(), "una DLL sin firmar al lado");
-        assert!(check_signatures("version\t0.5.0\r\n", publisher, &v("0.5.0")).is_err(), "sin programas");
+        assert!(
+            check_signatures(&extra_dll, publisher, &v("0.5.0")).is_err(),
+            "una DLL sin firmar al lado"
+        );
+        assert!(
+            check_signatures("version\t0.5.0\r\n", publisher, &v("0.5.0")).is_err(),
+            "sin programas"
+        );
         let no_version = report(&[&format!("file\tmidulive.exe\tValid\t{publisher}")]);
-        assert!(check_signatures(&no_version, publisher, &v("0.5.0")).is_err(), "sin versión");
+        assert!(
+            check_signatures(&no_version, publisher, &v("0.5.0")).is_err(),
+            "sin versión"
+        );
         let garbage = good.clone() + "file\tmidulive.exe\tValid\n";
-        assert!(check_signatures(&garbage, publisher, &v("0.5.0")).is_err(), "líneas que no se entienden");
+        assert!(
+            check_signatures(&garbage, publisher, &v("0.5.0")).is_err(),
+            "líneas que no se entienden"
+        );
     }
 
     #[cfg(windows)]
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("midulive-update-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("midulive-update-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -862,7 +1119,11 @@ mod tests {
         assert_eq!(installed_app(&exe), None, "cargo run o una copia suelta");
         std::fs::write(app.join(UNINSTALLER), "").unwrap();
         assert_eq!(installed_app(&exe), Some(app.clone()));
-        assert_eq!(updates_itself(), !WINDOWS_PUBLISHER.is_empty(), "sin publicador fijado no busca versiones");
+        assert_eq!(
+            updates_itself(),
+            !WINDOWS_PUBLISHER.is_empty(),
+            "sin publicador fijado no busca versiones"
+        );
         std::fs::remove_dir_all(&app).unwrap();
     }
 
@@ -873,8 +1134,18 @@ mod tests {
         std::fs::copy(std::env::current_exe().unwrap(), app.join(EXE_NAME)).unwrap();
         let report = signature_report(&app).unwrap();
         // `verify` compares this exact version, so the exe has to carry it as is (not 0.4.0.0, not empty).
-        assert!(report.lines().any(|line| line == format!("version\t{}", Version::current())), "{report}");
-        assert!(report.lines().any(|line| line.starts_with("file\tmidulive.exe\tNotSigned\t")), "{report}");
+        assert!(
+            report
+                .lines()
+                .any(|line| line == format!("version\t{}", Version::current())),
+            "{report}"
+        );
+        assert!(
+            report
+                .lines()
+                .any(|line| line.starts_with("file\tmidulive.exe\tNotSigned\t")),
+            "{report}"
+        );
         assert!(check_signatures(&report, "CN=Midulive", &Version::current()).is_err());
         assert!(verify(&app, &Version::current()).is_err());
         std::fs::remove_dir_all(&app).unwrap();
@@ -899,11 +1170,20 @@ mod tests {
         .unwrap();
         let new_app = unzip(&zip, &stage).unwrap();
         assert_eq!(new_app, stage.join(APP_NAME));
-        assert_eq!(std::fs::read_to_string(new_app.join(EXE_NAME)).unwrap(), "exe");
+        assert_eq!(
+            std::fs::read_to_string(new_app.join(EXE_NAME)).unwrap(),
+            "exe"
+        );
         assert!(!zip.exists(), "el zip se borra");
         std::fs::write(files.join("other.txt"), "x").unwrap();
-        run(Command::new(system32("tar.exe")).arg("-a").arg("-cf").arg(&zip).arg("-C").arg(&files).arg("other.txt"))
-            .unwrap();
+        run(Command::new(system32("tar.exe"))
+            .arg("-a")
+            .arg("-cf")
+            .arg(&zip)
+            .arg("-C")
+            .arg(&files)
+            .arg("other.txt"))
+        .unwrap();
         std::fs::remove_dir_all(&new_app).unwrap();
         assert!(unzip(&zip, &stage).is_err(), "un zip sin midulive.exe");
         std::fs::remove_dir_all(&stage).unwrap();

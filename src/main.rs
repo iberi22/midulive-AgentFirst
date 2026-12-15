@@ -20,9 +20,9 @@ mod oauth;
 mod obs_import;
 mod selftest;
 mod twitch;
+mod ui;
 mod update;
 mod youtube;
-mod ui;
 
 /// Pool de autorelease de Objective-C en macOS; en Windows sólo ejecuta `f`.
 #[cfg(target_os = "macos")]
@@ -122,7 +122,10 @@ fn flag(args: &[String], name: &str) -> bool {
 
 /// El valor de la opción `name` (el argumento que la sigue).
 fn arg_value(args: &[String], name: &str) -> Option<String> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
 }
 
 #[cfg(target_os = "macos")]
@@ -130,9 +133,15 @@ fn arg_value(args: &[String], name: &str) -> Option<String> {
 /// `key=value` en el entorno. Sólo vuelve si no se pudo (y se sigue sin ella).
 fn relaunch_with_env(key: &str, value: &str) {
     use std::os::unix::process::CommandExt;
-    let Ok(exe) = std::env::current_exe() else { return };
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
     let mut args = std::env::args_os();
     let arg0 = args.next().unwrap_or_else(|| exe.clone().into_os_string());
-    let error = std::process::Command::new(&exe).arg0(arg0).args(args).env(key, value).exec();
+    let error = std::process::Command::new(&exe)
+        .arg0(arg0)
+        .args(args)
+        .env(key, value)
+        .exec();
     eprintln!("[WARN] No se pudo relanzar con {key}={value}: {error}");
 }

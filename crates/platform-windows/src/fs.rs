@@ -58,7 +58,12 @@ fn undo(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// The error of a failed step of `swap`, naming where `b` is when it couldn't be undone.
-fn stranded(undone: std::io::Result<()>, error: std::io::Error, aside: &Path, b: &Path) -> std::io::Error {
+fn stranded(
+    undone: std::io::Result<()>,
+    error: std::io::Error,
+    aside: &Path,
+    b: &Path,
+) -> std::io::Error {
     match undone {
         Ok(()) => error,
         Err(undo) => std::io::Error::other(format!(
@@ -85,7 +90,8 @@ mod tests {
 
     /// A fresh folder with `a/file` holding "new" and `b/file` holding "old".
     fn two_folders(name: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
-        let root = std::env::temp_dir().join(format!("midulive-swap-{name}-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("midulive-swap-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (a, b) = (root.join("a"), root.join("b"));
         std::fs::create_dir_all(&a).unwrap();
@@ -96,8 +102,10 @@ mod tests {
     }
 
     fn entries(dir: &std::path::Path) -> Vec<String> {
-        let mut names: Vec<_> =
-            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut names: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         names.sort();
         names
     }
@@ -115,7 +123,10 @@ mod tests {
     #[test]
     fn refuses_to_swap_a_folder_with_itself() {
         let (root, a, _) = two_folders("same");
-        assert_eq!(super::swap(&a, &a).unwrap_err().kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(
+            super::swap(&a, &a).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput
+        );
         assert_eq!(std::fs::read_to_string(a.join("file")).unwrap(), "new");
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -126,7 +137,11 @@ mod tests {
         // An open file inside `a` without delete sharing keeps `a` from moving.
         let busy = {
             use std::os::windows::fs::OpenOptionsExt;
-            std::fs::OpenOptions::new().read(true).share_mode(0x1 /* FILE_SHARE_READ */).open(a.join("file")).unwrap()
+            std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0x1 /* FILE_SHARE_READ */)
+                .open(a.join("file"))
+                .unwrap()
         };
         assert!(super::swap(&a, &b).is_err());
         drop(busy);
@@ -146,6 +161,9 @@ mod tests {
         let undone = super::stranded(Ok(()), busy(), aside, b);
         assert_eq!(undone.kind(), std::io::ErrorKind::PermissionDenied);
         let stuck = super::stranded(Err(busy()), busy(), aside, b).to_string();
-        assert!(stuck.contains(r"what was in C:\apps\Midulive is now in C:\apps\Midulive.swap-7"), "{stuck}");
+        assert!(
+            stuck.contains(r"what was in C:\apps\Midulive is now in C:\apps\Midulive.swap-7"),
+            "{stuck}"
+        );
     }
 }

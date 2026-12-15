@@ -643,7 +643,10 @@ mod tests {
             let floor = capture_floor(Duration::from_secs_f64(1.0 / fps));
             for hz in [59.94, 60.0, 75.0, 120.0, 144.0, 165.0, 180.0, 240.0] {
                 let got = delivered_fps(floor, hz);
-                assert!(got >= fps.min(hz) - 0.1, "{hz} Hz at {fps} fps delivers {got:.1} fps");
+                assert!(
+                    got >= fps.min(hz) - 0.1,
+                    "{hz} Hz at {fps} fps delivers {got:.1} fps"
+                );
             }
         }
     }
