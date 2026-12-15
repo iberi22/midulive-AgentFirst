@@ -54,24 +54,32 @@ El parser actual es portable; hay que cerrarlo para OBS Windows. Orden:
 - [ ] Aceptación en esta máquina (binario de Actions, sin compilar aquí): `midulive import-obs --profile kick --scene-collection "SWAL Windows" --dry-run` → informe 1920×1080@60, encoder «amd»→hardware, destinos Kick (`/app` completado) + YouTube Aitum, grupo aplanado con nota, cero claves en salida. Nota: hoy el perfil activo es `kick` con colección «SWAL NixOS»; la buena es «SWAL Windows»
 - [ ] Fase C (tras port de captura): enumeración Windows real con los mismos ids que usa OBS (`EnumDisplayMonitors`, Media Foundation/DirectShow) para que las fuentes importadas resuelvan sin re-elegir
 
-## Fase 3 — Agentic 100% (un solo dueño, tres adaptadores finos)
+## Fase 3 — Agentic 100%: solo CLI + scripts (SIN MCP), proveedor OpenCode Go
 
-Principio: **un solo proceso dueño del Engine** (GUI abierta o daemon). CLI y MCP nunca instancian un motor propio.
+Objetivo: **instalar en este PC y que se auto-configure solo**. Los agentes de IA (modelos vía **OpenCode Go**) operan y configuran TODO el stream: emisión, grabación, escenas, **overlays, filtros y efectos**, sin tocar la GUI. Superficie única: **comandos CLI del binario (`--json`) + scripts** (PowerShell en Windows, sh en macOS). **No MCP, no HTTP.**
 
-- [ ] Contrato primero: `docs/AGENT.md` (protocolo v1, métodos, errores tipados, redacción, exit codes 0/1/2/3/4/5/6/124) — sin código
+Principio: **un solo proceso dueño del Engine** (GUI abierta o modo daemon headless Lanzado por los scripts). Los comandos CLI que necesitan el motor en vivo hablan con ese proceso por IPC interno (named pipe en Windows / UDS en macOS); los comandos de edición de configuración operan sobre `config.json` a través del propio binario (`normalize()`+`save_seq`), nunca a mano.
+
+- [ ] Contrato primero: `docs/AGENT.md` (comandos CLI v1, salida JSON única por stdout, errores tipados, redacción, exit codes 0/1/2/3/4/5/6/124) — sin código
 - [ ] `src/agent/service.rs` (`AgentService`): envuelve `Engine`+`Config` sin GPUI ni prompts; `preflight` reutiliza `preflight_problems`; confirmaciones de UI → flags (`confirm_preflight`) o errores tipados; cada mutación pasa por `normalize()`+`save_seq`
-- [ ] Transporte: socket local JSON-RPC NDJSON (UDS en macOS, named pipe en Windows), fichero `agent.lock` con PID (single-owner; el daemon nunca auto-emite; si la GUI corre, el agente habla con ella)
+- [ ] Transporte interno CLI↔dueño: named pipe/UDS + fichero `agent.lock` con PID (single-owner; el daemon nunca auto-emite; si la GUI corre, la CLI habla con ella en vez de crear otro motor)
 - [ ] `status.json` espejo redactado (≤1 escritura/s, 0600): streaming/recording, escena activa, destinos con estado/kbps, rutas — **nunca** claves ni tokens (solo `key_configured: bool`); también frotar `server+key` de cualquier mensaje de error
-- [ ] CLI agéntica `--json` (parseo manual estilo casa, sin clap): `--help`/`--version` reales (early-exit antes de GUI), `status`, `daemon start|stop|status`, `stream start|stop|resync [--wait]`, `record start|stop`, `scene list|set`, `destinations list|enable|disable`, `audio set`, `devices list`, `snapshot`, `logs tail`, `import-obs --json`, `agent call` (escape hatch). Idempotencia: repetir `stream start` ya emitiendo → `ok, changed:false`
-- [ ] MCP por stdio (`src/agent/mcp.rs`, JSON-RPC manual): tools v1 `midulive_status`, `midulive_preflight`, `midulive_scenes_list`, `midulive_destinations_list`, `midulive_devices_list`, `midulive_logs_tail`, `midulive_snapshot`, `midulive_stream_start/stop`, `midulive_record_start/stop`, `midulive_scene_set`, `midulive_destination_set_enabled`, `midulive_audio_set`, `midulive_import_obs` (con hints readOnly/destructive/idempotent)
-- [ ] Artefactos para agentes: `AGENTS.md` (trabajar en el repo), `skills/midulive/SKILL.md` (operar la app en directo: status→preflight→start→esperar Live→verificar→logs), `docs/AGENT.md`
-- [ ] Fuera de v1 (explícito): HTTP local (solo si un caso real lo exige, con token 0600), cambiar título/categoría (Twitch `update_channel` en fase 2), chat, editar fuentes completas, bitrate/resolución en vivo (`needs_restart`)
-- [ ] Aceptación: smoke L1 del binario de Actions — `--agent` ping/validate/import-dry-run con respuestas JSONL `schema:"midulive.agent/1"`, nada más en stdout, ninguna clave en respuestas ni stderr
+- [ ] CLI agéntica `--json` (parseo manual estilo casa, sin clap): `--help`/`--version` reales (early-exit antes de GUI),
+  - control: `status`, `daemon start|stop|status`, `stream start|stop|resync [--wait]`, `record start|stop`, `snapshot`, `logs tail`
+  - escenas/fuentes/overlays: `scene list|create|delete|rename|set`, `source list|add|remove|update` (display/window/camera/image/text/browser/video/color), `source geometry|visible|crop`, overlays = fuentes text/image/browser/countdown editables por CLI
+  - filtros/efectos: `source effects set` (máscara redondeada/circular, borde, sombra, quitar fondo on/off, opacidad, volumen/ganancia), `transition set`
+  - destinos/audio/salida: `destinations list|add|remove|enable|disable` (claves solo por stdin/env, jamás por argumento ni log), `audio set` (mic/sistema mute/volumen/device), `video set`, `output set` (encoder/bitrates/record), `devices list`
+  - `import-obs --json` (Fase 2). Idempotencia: repetir `stream start` ya emitiendo → `ok, changed:false`
+- [ ] Scripts para agentes: `scripts/agent/*.ps1` (Windows) y `scripts/agent/*.sh` (macOS) — wrappers finos sobre la CLI que devuelven JSON y propagan exit codes: `status`, `start-stream`, `stop-stream`, `snapshot`, `logs`, `import-obs`, `configure-from-obs` (detecta `%APPDATA%\obs-studio`, dry-run con reporte, aplica solo con `-Apply`)
+- [ ] **Proveedor OpenCode Go**: `agents/opencode-go/` con `opencode.json` de ejemplo (modelo ejecutor `opencode-go/muse-ember-1.1-free`; modelo planificador configurable — elegir en el picker de OpenCode los IDs vigentes de Go), `AGENTS.md` con el workflow del agente (status→preflight→start→esperar Live→verificar stats→logs si falla; nunca pedir/mostrar claves; no editar `config.json` a mano) y la instrucción de usar solo `scripts/agent/*` + CLI `--json`
+- [ ] Artefactos: `AGENTS.md` (trabajar en el repo), `docs/AGENT.md` (contrato CLI completo + ejemplos PowerShell)
+- [ ] Fuera de v1 (explícito): MCP/HTTP (descartados por decisión del proyecto), cambiar título/categoría en vivo (Twitch `update_channel` en fase 2), chat, bitrate/resolución en vivo (`needs_restart`)
+- [ ] Aceptación: smoke L1 con el binario de Actions — `scripts/agent/status.ps1` devuelve JSON válido; `import-obs --dry-run` desde el script de instalación no escribe config; editar un overlay de texto y un efecto por CLI se refleja en `config show` (redactado); ninguna clave en stdout/stderr/reports
 
 ## Fase 4 — Tests del pipeline rápido (niveles L0–L5)
 
 - [ ] **L0 unitarios puros** (PR, bloqueante): config, mapeo OBS (tabla por `id` de fuente incl. variante Windows), FLV/AMF, RTMP, governor/retry — sin GPU/cámara/red real
-- [ ] **L1 smoke CLI** (PR, bloqueante): `tests/cli_smoke.rs` con `CARGO_BIN_EXE_midulive`, config dir en tempdir, timeouts duros — `--help`, flag desconocido (exit 2 sin GUI), import dry-run sin escribir, `--selftest --dry-run`, superficie `--agent`
+- [ ] **L1 smoke CLI** (PR, bloqueante): `tests/cli_smoke.rs` con `CARGO_BIN_EXE_midulive`, config dir en tempdir, timeouts duros — `--help`, flag desconocido (exit 2 sin GUI), import dry-run sin escribir, `--selftest --dry-run`, CLI `--json` (status/escenas/efectos)
 - [ ] **L2 pipeline falso** (PR, bloqueante): `fake_server()` RTMP local promovido a test-support + `FakeEncoder`/`FrameSource` sintéticos; sesión 3s 320×180 verificando keyframes, timestamps y MP4 parseable sin ffprobe
 - [ ] **L3 encode real corto** (probe en CI): encoder software de MF/VT; si no hay encoder → skip **visible** con `encoder-probe.json` como artefacto, nunca verde vacío
 - [ ] **L4 nocturno** (`schedule`/`workflow_dispatch`): ffmpeg externo (generado en CI, no commiteado) `testsrc`+sine → ffprobe (duración, fps, audio no mudo); egress RTMP contra listener ffmpeg; SRT/RTMP-ingest siguen `#[ignore]` hasta que exista la fuente
@@ -82,6 +90,7 @@ Principio: **un solo proceso dueño del Engine** (GUI abierta o daemon). CLI y M
 
 - [ ] `scripts/package-windows.ps1` en modo release (zip `Midulive-<versión>-windows-x64.zip` + `.sha256`; solo `midulive.exe` + licencias — sin ffmpeg sidecar)
 - [ ] Decisión instalador: portable zip + `install.ps1` por usuario (patrón Elegant, con rollback) vs Inno Setup `setup.exe` (patrón jonathan); incluir bootstrapper WebView2 Evergreen; manifiesto DPI `PerMonitorV2` + icono `.ico`
+- [ ] **`scripts/install-windows.ps1` (instalación agéntica)**: instala en `%LOCALAPPDATA%\Programs\Midulive`, añade al PATH de usuario, detecta OBS en `%APPDATA%\obs-studio`, ejecuta `configure-from-obs` (dry-run con reporte redactado y `-Apply` para importar de verdad), deja copia de `agents/opencode-go/` (config OpenCode Go lista para tus agentes) y verifica con `status --json`
 - [ ] `release.yml` a 3 jobs: `release-macos` + `release-windows` (solo suben artefactos) → `publish` (único con `contents: write`, crea la release una vez); mantener disparo `chore(release):`
 - [ ] Firma: sin certificado → SmartScreen la primera vez (documentarlo); dejar hook listo para Azure Trusted Signing
 - [ ] Web pública: selector por plataforma en `web/main.js` (hoy busca solo `-macos-arm64.zip`)
@@ -89,7 +98,7 @@ Principio: **un solo proceso dueño del Engine** (GUI abierta o daemon). CLI y M
 ## Fase 6 — Validación final en esta máquina (sin compilar local)
 
 - [ ] Descargar artefacto Windows desde Actions (`gh run download`) y descomprimir en carpeta de pruebas
-- [ ] `--help`, `--version`, `--agent` ping con `MIDULIVE_CONFIG_DIR`/`MIDULIVE_LOG_DIR` desechables
+- [ ] `--help`, `--version`, `status --json` (vía `scripts/agent/status.ps1`) con `MIDULIVE_CONFIG_DIR`/`MIDULIVE_LOG_DIR` desechables
 - [ ] Import OBS real con `--profile kick --scene-collection "SWAL Windows"` (primero `--dry-run`, comparar contra OBS, luego importar en serio con OBS cerrado)
 - [ ] Sesión real: pantalla + cámara + mic + audio sistema → RTMP local (ffmpeg listener) y/o Twitch en modo test; grabación MP4; snapshot PNG; desconectar cámara en vivo; parar con `stream stop`
 - [ ] Comentar el avance en el issue upstream [#1](https://github.com/midudev/midulive/issues/1) y ofrecerse a mantener Windows (el repo no acepta PRs externos sin ser colaborador)

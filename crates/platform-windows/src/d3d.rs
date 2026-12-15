@@ -1126,7 +1126,7 @@ impl Gpu {
         targets: &'t mut Option<Targets>,
         size: (u32, u32),
     ) -> Option<&'t mut Targets> {
-        if size.0 < 2 || size.1 < 2 || size.0 % 2 != 0 || size.1 % 2 != 0 {
+        if size.0 < 2 || size.1 < 2 || !size.0.is_multiple_of(2) || !size.1.is_multiple_of(2) {
             return None;
         }
         if targets.as_ref().is_none_or(|t| t.size != size) {
@@ -1200,6 +1200,7 @@ impl Gpu {
     /// Like `render`, but the output stays on the GPU: an NV12 frame from
     /// `pool`, read back only if someone reads its pixels. `None` when the
     /// device can't draw NV12 (see `nv12_frames`).
+    #[allow(clippy::too_many_arguments)]
     pub fn render_frame(
         self: &Arc<Self>,
         targets: &mut Option<Targets>,
