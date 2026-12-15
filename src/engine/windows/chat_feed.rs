@@ -550,7 +550,8 @@ fn sample_messages() -> Vec<ChatMessage> {
             color,
             text: text.into(),
             ..Default::default()
-        },
+        }
+        .into(),
     })
     .collect()
 }
@@ -568,7 +569,10 @@ mod tests {
             text: text.into(),
             ..Default::default()
         };
-        ChatMessage { platform, content }
+        ChatMessage {
+            platform,
+            content: content.into(),
+        }
     }
 
     fn twitch(keys: std::ops::Range<u64>) -> Vec<ChatMessage> {

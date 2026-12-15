@@ -15,9 +15,13 @@ use crate::{arg_value, flag};
 use std::time::Duration;
 
 pub fn run(args: &[String]) -> i32 {
+    #[cfg(target_os = "macos")]
     use crate::engine::compositor::{MEASURE_METAL, METAL_NS, SCALED_PREVIEWS};
+    #[cfg(target_os = "macos")]
     use std::sync::atomic::Ordering::Relaxed;
+    #[cfg(target_os = "macos")]
     let measure = flag(args, "--measure-metal");
+    #[cfg(target_os = "macos")]
     MEASURE_METAL.store(measure, Relaxed);
     let mut config = Config::default();
     let (width, height, fps, kbps) = if flag(args, "--1080p60") {
@@ -441,6 +445,7 @@ pub fn run(args: &[String]) -> i32 {
                 println!("t={}s − {} (en directo)", i + 1, dest.name);
             }
         }
+        #[cfg(target_os = "macos")]
         if measure {
             println!(
                 "metal t={:.6} ns={} previews={}",

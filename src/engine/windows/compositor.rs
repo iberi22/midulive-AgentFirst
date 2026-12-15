@@ -29,6 +29,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -36,6 +37,7 @@ use chat::{CHAT_EXIT, CHAT_RADIUS, ChatPose};
 
 /// Frame of a source and, when its background is removed, the person mask.
 pub struct SourceFrame {
+    pub stamp: u64,
     pub frame: PixelBuffer,
     pub person: Option<PixelBuffer>,
 }
@@ -58,6 +60,8 @@ enum Content {
 struct CachedImage {
     kind: SourceKind,
     raster: Option<Arc<Raster>>,
+    /// Since when it is not visible on any canvas (see `retain_sources`).
+    hidden_since: Option<Instant>,
     /// Pending background load.
     loading: Option<mpsc::Receiver<Option<Raster>>>,
 }
@@ -68,6 +72,49 @@ struct ImageCache {
     images: HashMap<u64, CachedImage>,
     /// Grows each time a background load finishes.
     loaded_seq: u64,
+    /// Set by a loader thread when a load is ready to be polled.
+    ready: Arc<AtomicBool>,
+    last_trim: Option<Instant>,
+}
+
+/// Memory for images that are no longer shown. Returning to their scene does
+/// not reload them; the ones hidden for longest go first.
+const HIDDEN_IMAGES_BYTES: u64 = 256 * 1024 * 1024;
+
+fn trim_hidden_images(images: &mut HashMap<u64, CachedImage>, now: Instant, pressure: u64) {
+    let (budget, ttl) = match pressure {
+        4.. => (0, 0),
+        2.. => (32 << 20, 15),
+        _ => (HIDDEN_IMAGES_BYTES, 180),
+    };
+    images.retain(|_, entry| {
+        entry
+            .hidden_since
+            .is_none_or(|t| now.saturating_duration_since(t).as_secs() < ttl)
+    });
+    evict_hidden_images(images, budget);
+}
+
+/// Drops the longest-hidden images until the hidden ones fit `budget` bytes.
+fn evict_hidden_images(images: &mut HashMap<u64, CachedImage>, budget: u64) {
+    let mut hidden: Vec<(Instant, u64, u64)> = images
+        .iter()
+        .filter_map(|(id, entry)| {
+            let raster = entry.raster.as_ref()?;
+            Some((entry.hidden_since?, *id, raster.data.len() as u64))
+        })
+        .collect();
+    let mut bytes: u64 = hidden.iter().map(|(_, _, size)| *size).sum();
+    hidden.sort_by_key(|(since, ..)| *since);
+    for (_, id, size) in hidden {
+        if bytes <= budget {
+            break;
+        }
+        if images.get(&id).is_some_and(|e| e.hidden_since.is_some()) {
+            images.remove(&id);
+        }
+        bytes = bytes.saturating_sub(size);
+    }
 }
 
 /// A drawn text card and what it was drawn from.
@@ -191,6 +238,8 @@ pub struct Compositor {
     twitch_layers: Vec<Layer>,
     /// Only test alerts among them: they go to the preview, not the stream.
     twitch_preview_only: bool,
+    /// Layer buffer given back by `recycle_layers`, reused by the next compose.
+    spare_layers: Vec<Layer>,
     /// Direct3D 11 path; `None` draws on the CPU.
     gpu: Option<compose_gpu::GpuState>,
     /// Consecutive GPU renders that failed.
@@ -231,6 +280,7 @@ impl Compositor {
             alerts: HashMap::new(),
             twitch_layers: Vec::new(),
             twitch_preview_only: false,
+            spare_layers: Vec::new(),
             gpu: platform::d3d::shared().map(compose_gpu::GpuState::new),
             gpu_failures: 0,
             gpu_retry: Instant::now(),
@@ -266,6 +316,22 @@ impl Compositor {
         self.cache = other.cache.clone();
     }
 
+    /// Once a second, for both canvases, even if the scene does not change.
+    pub fn trim_hidden(&self, now: Instant) {
+        let mut cache = self.cache.borrow_mut();
+        if cache.images.is_empty()
+            || cache
+                .last_trim
+                .is_some_and(|t| now.saturating_duration_since(t).as_secs() < 1)
+        {
+            return;
+        }
+        cache.last_trim = Some(now);
+        let pressure =
+            platform::process::sysctl_u64("kern.memorystatus_vm_pressure_level").unwrap_or(1);
+        trim_hidden_images(&mut cache.images, now, pressure);
+    }
+
     /// Both canvases are idle; images load again when they wake up.
     pub fn clear_images(&self) {
         self.cache.borrow_mut().images.clear();
@@ -274,10 +340,24 @@ impl Compositor {
     pub fn retain_sources(&mut self, keep: &HashMap<u64, bool>, chat: Option<Arc<ChatHighlight>>) {
         let previous = self.native_sizes.len();
         self.native_sizes.retain(|id, _| keep.contains_key(id));
-        self.cache
-            .borrow_mut()
-            .images
-            .retain(|id, _| keep.get(id) == Some(&true));
+        {
+            // Loaded images stay cached while hidden (within a budget, see
+            // `trim_hidden`); loads still in flight for a hidden source go.
+            let now = self.clock;
+            let mut cache = self.cache.borrow_mut();
+            cache.images.retain(|id, entry| {
+                if keep.get(id) == Some(&true) {
+                    entry.hidden_since = None;
+                    return true;
+                }
+                if entry.raster.is_none() {
+                    return false;
+                }
+                _ = entry.hidden_since.get_or_insert(now);
+                true
+            });
+            evict_hidden_images(&mut cache.images, HIDDEN_IMAGES_BYTES);
+        }
         self.texts.retain(|id, _| keep.get(id) == Some(&true));
         self.chats.retain(|id, _| keep.get(id) == Some(&true));
         self.feeds.retain(|id, _| keep.get(id) == Some(&true));
@@ -312,6 +392,11 @@ impl Compositor {
         std::mem::take(&mut self.sizes_changed)
     }
 
+    pub fn recycle_layers(&mut self, mut layers: Vec<Layer>) {
+        layers.clear(); // Never retain capture frames.
+        self.spare_layers = layers;
+    }
+
     /// Resolves the scene into layers (does not render yet).
     pub fn compose_at(
         &mut self,
@@ -322,7 +407,8 @@ impl Compositor {
         self.chat_rect = None;
         self.twitch_layers.clear();
         self.twitch_preview_only = false;
-        let mut layers = Vec::with_capacity(scene.sources.len());
+        let mut layers = std::mem::take(&mut self.spare_layers);
+        layers.reserve(scene.sources.len());
         for (index, source) in scene.sources.iter().enumerate() {
             if !source.visible || source.w < 1.0 || source.h < 1.0 || source.opacity <= 0.001 {
                 self.feeds.remove(&source.id);
@@ -664,6 +750,7 @@ impl Compositor {
         let mut cache = self.cache.borrow_mut();
         let cache = &mut *cache;
         if let Some(entry) = cache.images.get_mut(&id).filter(|e| e.kind == *kind) {
+            entry.hidden_since = None;
             if let Some(loading) = &entry.loading {
                 match loading.try_recv() {
                     Ok(raster) => entry.raster = raster.map(Arc::new),
@@ -677,6 +764,7 @@ impl Compositor {
             return entry.raster.clone();
         }
         let (tx, rx) = mpsc::sync_channel(1);
+        let ready = cache.ready.clone();
         let owned = path.to_owned();
         let spawned = std::thread::Builder::new()
             .name("midulive-image".into())
@@ -692,17 +780,44 @@ impl Compositor {
                         None
                     }
                 };
-                let _ = tx.send(raster);
+                if tx.send(raster).is_ok() {
+                    ready.store(true, Ordering::Release);
+                }
             });
         cache.images.insert(
             id,
             CachedImage {
                 kind: kind.clone(),
                 raster: None,
+                hidden_since: None,
                 loading: spawned.is_ok().then_some(rx),
             },
         );
         None
+    }
+
+    /// The image queue only wakes the cache. Processing the reply here also
+    /// resolves images with zero opacity or no rectangle.
+    pub fn poll_images(&self) {
+        let mut cache = self.cache.borrow_mut();
+        if !cache.ready.swap(false, Ordering::Acquire) {
+            return;
+        }
+        let mut changed = false;
+        for entry in cache.images.values_mut() {
+            let Some(rx) = &entry.loading else { continue };
+            let raster = match rx.try_recv() {
+                Ok(raster) => raster,
+                Err(mpsc::TryRecvError::Empty) => continue,
+                Err(mpsc::TryRecvError::Disconnected) => None,
+            };
+            entry.loading = None;
+            entry.raster = raster.map(Arc::new);
+            changed |= entry.raster.is_some();
+        }
+        if changed {
+            cache.loaded_seq = cache.loaded_seq.wrapping_add(1);
+        }
     }
 
     pub fn waiting_for_images(&self) -> bool {
@@ -745,6 +860,25 @@ impl Compositor {
     /// The rested state (fully in or fully out) is still to be composed.
     pub fn needs_chat_settle(&self) -> bool {
         self.chat_settling || self.alert.settling
+    }
+
+    pub fn recycle_alert_layers(&mut self, mut layers: Vec<Layer>) {
+        layers.clear();
+        self.twitch_layers = layers;
+    }
+
+    /// Only for a programme feeding exclusively Twitch. Test alerts keep
+    /// being drawn on a private copy for the preview.
+    pub fn append_live_alert(&mut self, layers: &mut Vec<Layer>) {
+        if !self.twitch_preview_only {
+            layers.append(&mut self.twitch_layers);
+        }
+    }
+
+    /// There is an alert to paint (or going away) that needs its own variant.
+    /// Test-ness is tracked by `twitch_preview_only`, set when composing.
+    pub fn needs_alert_variant(&self, twitch_only: bool) -> bool {
+        self.shows_twitch_alert() && (!twitch_only || self.twitch_preview_only)
     }
 
     pub fn render(&mut self, layers: &[Layer], target: Target) -> Option<PixelBuffer> {
@@ -941,6 +1075,12 @@ impl Compositor {
         let layer = self.full_layer(output.clone(), 1.0);
         self.render(&[layer], Target::Preview(pw, ph))
     }
+}
+
+/// The UI can read the program frame directly when it is not much larger
+/// than the preview size; above that the scaled preview is kept.
+pub(super) fn direct_preview(frame: &PixelBuffer, w: u32, h: u32) -> bool {
+    frame.width() * 4 <= w as usize * 5 && frame.height() * 4 <= h as usize * 5
 }
 
 /// Pixel size of an image on disk.
@@ -1922,6 +2062,7 @@ mod tests {
     fn white_frame(size: u32) -> impl FnMut(usize) -> Option<SourceFrame> {
         move |_| {
             Some(SourceFrame {
+                stamp: 0,
                 frame: bgra(size, size, 255, 255, 255),
                 person: None,
             })
@@ -1998,6 +2139,7 @@ mod tests {
         // A square white frame in a 2:1 box sits centered, black bars on the sides.
         let layers = comp.compose_at(&scene, 0, |_| {
             Some(SourceFrame {
+                stamp: 0,
                 frame: bgra(8, 8, 255, 255, 255),
                 person: None,
             })
@@ -2030,6 +2172,7 @@ mod tests {
             scene.sources.push(source);
             let layers = comp.compose_at(&scene, 0, |_| {
                 Some(SourceFrame {
+                    stamp: 0,
                     frame: bgra(64, 32, 255, 255, 255),
                     person: Some(person_mask(16, 9, (0, 8, 0, 9))),
                 })

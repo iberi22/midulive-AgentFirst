@@ -249,7 +249,7 @@ pub(super) fn chat_initial(name: &str) -> Option<String> {
 /// that have not arrived yet (no bytes), as a gap.
 pub(super) fn rich_text(
     message: &str,
-    emotes: &[(std::ops::Range<usize>, std::sync::Arc<[u8]>)],
+    emotes: &[(std::ops::Range<usize>, std::sync::Arc<Vec<u8>>)],
 ) -> (String, Vec<Option<Image>>) {
     let (mut text, mut images, mut at) = (String::new(), Vec::new(), 0);
     let plain = |part: &str| part.replace([EMOTE, LEAD], "");

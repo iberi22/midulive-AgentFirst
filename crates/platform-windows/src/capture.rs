@@ -151,6 +151,28 @@ pub fn displays() -> Vec<Display> {
     monitors().into_iter().map(|(_, display)| display).collect()
 }
 
+/// Scale (≤ 1) at which a screen of `pixels` pixels is captured for a
+/// `canvas` canvas. The limit is the canvas, but never below 4K: that way
+/// the compositor downscales with a better filter and crops do not lose
+/// sharpness. Crops are kept in capture pixels, so whoever converts them
+/// has to use this same scale. Same arithmetic as macOS (`capture_scale`
+/// in `crates/platform`), so both platforms crop alike.
+pub fn capture_scale(pixels: (f64, f64), canvas: (f64, f64)) -> f64 {
+    let cw = if canvas.0.is_finite() {
+        canvas.0.clamp(3840.0, 16384.0)
+    } else {
+        3840.0
+    };
+    let ch = if canvas.1.is_finite() {
+        canvas.1.clamp(2160.0, 16384.0)
+    } else {
+        2160.0
+    };
+    (cw / pixels.0.max(1.0))
+        .min(ch / pixels.1.max(1.0))
+        .min(1.0)
+}
+
 /// Top-level windows a person would pick: visible, titled, not cloaked
 /// (other virtual desktops, suspended apps) and not tool windows.
 pub fn windows() -> Vec<Window> {
@@ -529,6 +551,24 @@ mod tests {
     fn display_number_comes_from_the_device_name() {
         assert_eq!(display_number(r"\\.\DISPLAY12"), Some(12));
         assert_eq!(display_number("monitor"), None);
+    }
+
+    #[test]
+    fn capture_scale_caps_at_one_and_floors_the_canvas_at_4k() {
+        // Never upscales, whatever the canvas.
+        assert_eq!(capture_scale((1920.0, 1080.0), (3840.0, 2160.0)), 1.0);
+        // A canvas below 4K does not shrink the capture below 4K.
+        assert_eq!(capture_scale((3840.0, 2160.0), (1920.0, 1080.0)), 1.0);
+        // Above 4K, the capture is limited to 4K.
+        assert_eq!(capture_scale((5120.0, 2880.0), (1920.0, 1080.0)), 0.75);
+        assert_eq!(capture_scale((7680.0, 4320.0), (3840.0, 2160.0)), 0.5);
+        // A missing or infinite canvas size falls back to 4K, and a 0-size
+        // screen never divides by zero.
+        assert_eq!(
+            capture_scale((7680.0, 4320.0), (f64::NAN, f64::INFINITY)),
+            0.5
+        );
+        assert_eq!(capture_scale((0.0, 0.0), (1920.0, 1080.0)), 1.0);
     }
 
     #[test]

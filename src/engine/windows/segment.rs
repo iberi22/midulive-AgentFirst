@@ -459,7 +459,7 @@ mod tests {
             input.publish(frame.clone());
             std::thread::sleep(Duration::from_millis(50));
         }
-        let (_, mask) = segmenter.output.get().expect("a mask within 20 s");
+        let (_, mask, _) = segmenter.output.get().expect("a mask within 20 s");
         assert_eq!((mask.width(), mask.height()), (W, H));
     }
 }
