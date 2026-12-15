@@ -1066,11 +1066,10 @@ mod tests {
             }
             if let Ok(list) = &found {
                 for (i, act) in list.iter().enumerate() {
-                    let friendly = act.GetString(&MFT_FRIENDLY_NAME).unwrap_or_default();
                     let activated = unsafe { act.ActivateObject::<IMFTransform>() };
                     match activated {
-                        Ok(_) => eprintln!("DIAG  cand[{i}] '{friendly}': activate OK"),
-                        Err(e) => eprintln!("DIAG  cand[{i}] '{friendly}': activate ERR {:#x}", e.code().0),
+                        Ok(_) => eprintln!("DIAG  cand[{i}]: activate OK"),
+                        Err(e) => eprintln!("DIAG  cand[{i}]: activate ERR {:#x}", e.code().0),
                     }
                 }
             }
