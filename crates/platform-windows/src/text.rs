@@ -210,7 +210,12 @@ pub fn draw_card(width: u32, height: u32, paints: &[Paint], shadow: f32) -> Resu
 
 /// `src` over `dst`, both premultiplied BGRA of the same size.
 fn over(dst: &mut [u8], src: &[u8]) {
-    for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
+    for (d, s) in dst
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(src.as_chunks::<4>().0)
+    {
         let keep = 255 - s[3] as u32;
         for i in 0..4 {
             d[i] = (s[i] as u32 + (d[i] as u32 * keep + 127) / 255).min(255) as u8;
@@ -221,7 +226,12 @@ fn over(dst: &mut [u8], src: &[u8]) {
 /// Black shadow of the alpha of `front`: blurred (three box passes, about a
 /// gaussian of `blur / 2`), moved down by a quarter of `blur`, at 90%.
 fn cast_shadow(front: &[u8], w: usize, h: usize, blur: f32) -> Vec<u8> {
-    let mut alpha: Vec<f32> = front.as_chunks::<4>().0.iter().map(|p| p[3] as f32).collect();
+    let mut alpha: Vec<f32> = front
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| p[3] as f32)
+        .collect();
     let radius = ((blur / 2.0).round() as usize).max(1);
     let mut line = Vec::new();
     for _ in 0..3 {
