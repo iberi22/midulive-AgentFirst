@@ -13,8 +13,8 @@ mod logging;
 mod obs_import;
 mod selftest;
 mod twitch;
-mod youtube;
 mod ui;
+mod youtube;
 
 fn main() {
     // WebKit (fuentes de navegador) usa en este proceso su propio asignador, cuyo
@@ -61,9 +61,15 @@ fn main() {
 /// `key=value` en el entorno. Sólo vuelve si no se pudo (y se sigue sin ella).
 fn relaunch_with_env(key: &str, value: &str) {
     use std::os::unix::process::CommandExt;
-    let Ok(exe) = std::env::current_exe() else { return };
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
     let mut args = std::env::args_os();
     let arg0 = args.next().unwrap_or_else(|| exe.clone().into_os_string());
-    let error = std::process::Command::new(&exe).arg0(arg0).args(args).env(key, value).exec();
+    let error = std::process::Command::new(&exe)
+        .arg0(arg0)
+        .args(args)
+        .env(key, value)
+        .exec();
     eprintln!("[WARN] No se pudo relanzar con {key}={value}: {error}");
 }

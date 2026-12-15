@@ -2,13 +2,13 @@
 
 use super::main_view::{MainView, on};
 use super::palette;
-use crate::i18n::tr;
 use crate::config::{
-    AUDIO_BITRATES, Canvas, Destination, EncoderKind, FRAME_RATES, H264Profile, MouseAction, Platform, RESOLUTIONS,
-    RateControl,
-    RecordCodec, RecordQuality, VERTICAL_RESOLUTIONS, YouTubeClient,
+    AUDIO_BITRATES, Canvas, Destination, EncoderKind, FRAME_RATES, H264Profile, MouseAction,
+    Platform, RESOLUTIONS, RateControl, RecordCodec, RecordQuality, VERTICAL_RESOLUTIONS,
+    YouTubeClient,
 };
 use crate::engine::devices::{self, DeviceInfo};
+use crate::i18n::tr;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -17,7 +17,8 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, IconName, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, IconName, Sizable as _, StyledExt as _, WindowExt as _,
+    h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -63,7 +64,10 @@ pub fn open_tab(m: &mut MainView, tab: usize, window: &mut Window, cx: &mut Cont
     });
     // La capa del diálogo se reconstruye con cada frame de la ventana (el preview
     // pinta 30-60 por segundo): pestañas y cuerpo van cacheados y sólo se rehacen al cambiar.
-    let tabs = cx.new(|cx| SettingsTabs { _sub: cx.observe(&view, |_, _, cx| cx.notify()), view: view.clone() });
+    let tabs = cx.new(|cx| SettingsTabs {
+        _sub: cx.observe(&view, |_, _, cx| cx.notify()),
+        view: view.clone(),
+    });
     let tabs = cx.new(|_| super::measured::Measured::new(tabs));
     window.open_dialog(cx, move |dialog, _, cx| {
         dialog
@@ -73,9 +77,14 @@ pub fn open_tab(m: &mut MainView, tab: usize, window: &mut Window, cx: &mut Cont
                 v_flex()
                     .gap_3()
                     .child(super::measured::Measured::element(&tabs, cx))
-                    .child(AnyView::from(view.clone()).cached(StyleRefinement::default().w_full().h(px(BODY_HEIGHT)))),
+                    .child(
+                        AnyView::from(view.clone())
+                            .cached(StyleRefinement::default().w_full().h(px(BODY_HEIGHT))),
+                    ),
             )
-            .footer(DialogFooter::new().child(DialogClose::new().trigger(|b: Button| b.primary().label(tr("Hecho", "Done")))))
+            .footer(DialogFooter::new().child(
+                DialogClose::new().trigger(|b: Button| b.primary().label(tr("Hecho", "Done"))),
+            ))
     });
 }
 
@@ -146,49 +155,62 @@ impl SettingsView {
             }),
         ];
         let bitrate = cx.new(|cx| {
-            InputState::new(window, cx).default_value(config.output.video_bitrate_kbps.to_string()).placeholder("6000")
+            InputState::new(window, cx)
+                .default_value(config.output.video_bitrate_kbps.to_string())
+                .placeholder("6000")
         });
-        subs.push(cx.subscribe(&bitrate, |this: &mut Self, state, ev: &InputEvent, cx| {
-            if !matches!(ev, InputEvent::Change) {
-                return;
-            }
-            if let Ok(kbps) = state.read(cx).value().trim().parse::<u32>() {
-                if (200..=100_000).contains(&kbps) {
-                    this.main.update(cx, |m, cx| {
-                        m.config.output.video_bitrate_kbps = kbps;
-                        m.settings_changed(cx);
-                    });
+        subs.push(
+            cx.subscribe(&bitrate, |this: &mut Self, state, ev: &InputEvent, cx| {
+                if !matches!(ev, InputEvent::Change) {
+                    return;
                 }
-            }
-        }));
+                if let Ok(kbps) = state.read(cx).value().trim().parse::<u32>() {
+                    if (200..=100_000).contains(&kbps) {
+                        this.main.update(cx, |m, cx| {
+                            m.config.output.video_bitrate_kbps = kbps;
+                            m.settings_changed(cx);
+                        });
+                    }
+                }
+            }),
+        );
         let vertical_bitrate = cx.new(|cx| {
-            InputState::new(window, cx).default_value(config.vertical.bitrate_kbps.to_string()).placeholder("6000")
+            InputState::new(window, cx)
+                .default_value(config.vertical.bitrate_kbps.to_string())
+                .placeholder("6000")
         });
-        subs.push(cx.subscribe(&vertical_bitrate, |this: &mut Self, state, ev: &InputEvent, cx| {
-            if !matches!(ev, InputEvent::Change) {
-                return;
-            }
-            if let Ok(kbps) = state.read(cx).value().trim().parse::<u32>()
-                && (200..=100_000).contains(&kbps)
-            {
-                this.main.update(cx, |m, cx| {
-                    m.config.vertical.bitrate_kbps = kbps;
-                    m.settings_changed(cx);
-                });
-            }
-        }));
-        let record_dir = cx.new(|cx| InputState::new(window, cx).default_value(config.output.record_dir.clone()));
-        subs.push(cx.subscribe(&record_dir, |this: &mut Self, state, ev: &InputEvent, cx| {
-            if matches!(ev, InputEvent::Change) {
-                let dir = state.read(cx).value().trim().to_string();
-                if !dir.is_empty() {
+        subs.push(cx.subscribe(
+            &vertical_bitrate,
+            |this: &mut Self, state, ev: &InputEvent, cx| {
+                if !matches!(ev, InputEvent::Change) {
+                    return;
+                }
+                if let Ok(kbps) = state.read(cx).value().trim().parse::<u32>()
+                    && (200..=100_000).contains(&kbps)
+                {
                     this.main.update(cx, |m, cx| {
-                        m.config.output.record_dir = dir;
+                        m.config.vertical.bitrate_kbps = kbps;
                         m.settings_changed(cx);
                     });
                 }
-            }
-        }));
+            },
+        ));
+        let record_dir = cx
+            .new(|cx| InputState::new(window, cx).default_value(config.output.record_dir.clone()));
+        subs.push(cx.subscribe(
+            &record_dir,
+            |this: &mut Self, state, ev: &InputEvent, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    let dir = state.read(cx).value().trim().to_string();
+                    if !dir.is_empty() {
+                        this.main.update(cx, |m, cx| {
+                            m.config.output.record_dir = dir;
+                            m.settings_changed(cx);
+                        });
+                    }
+                }
+            },
+        ));
         let saved = &config.youtube_client;
         let set_id: fn(&mut YouTubeClient, String) = |c, v| c.id = v;
         let set_secret: fn(&mut YouTubeClient, String) = |c, v| c.secret = v;
@@ -198,17 +220,24 @@ impl SettingsView {
             (&saved.secret, secret_placeholder, true, set_secret),
         ]
         .map(|(value, placeholder, masked, set)| {
-            let state =
-                cx.new(|cx| InputState::new(window, cx).default_value(value.clone()).placeholder(placeholder).masked(masked));
-            subs.push(cx.subscribe(&state, move |this: &mut Self, state, ev: &InputEvent, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    let value = state.read(cx).value().trim().to_string();
-                    this.main.update(cx, |m, cx| {
-                        set(&mut m.config.youtube_client, value);
-                        m.settings_changed(cx);
-                    });
-                }
-            }));
+            let state = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .default_value(value.clone())
+                    .placeholder(placeholder)
+                    .masked(masked)
+            });
+            subs.push(cx.subscribe(
+                &state,
+                move |this: &mut Self, state, ev: &InputEvent, cx| {
+                    if matches!(ev, InputEvent::Change) {
+                        let value = state.read(cx).value().trim().to_string();
+                        this.main.update(cx, |m, cx| {
+                            set(&mut m.config.youtube_client, value);
+                            m.settings_changed(cx);
+                        });
+                    }
+                },
+            ));
             state
         });
         let mut this = Self {
@@ -236,31 +265,60 @@ impl SettingsView {
                          set: fn(&mut Destination, String),
                          cx: &mut Context<Self>| {
             let state = cx.new(|cx| {
-                InputState::new(window, cx).default_value(value.to_string()).placeholder(placeholder).masked(masked)
+                InputState::new(window, cx)
+                    .default_value(value.to_string())
+                    .placeholder(placeholder)
+                    .masked(masked)
             });
-            self._subs.push(cx.subscribe(&state, move |this: &mut Self, state, ev: &InputEvent, cx| {
-                if !matches!(ev, InputEvent::Change) {
-                    return;
-                }
-                let value = state.read(cx).value().trim().to_string();
-                this.main.update(cx, |m, cx| {
-                    if let Some(dest) = m.config.destinations.iter_mut().find(|d| d.id == id) {
-                        set(dest, value);
-                        // Un destino sin clave o servidor no puede quedar activo.
-                        if !dest.is_configured() {
-                            dest.enabled = false;
-                        }
-                        m.settings_changed(cx);
+            self._subs.push(cx.subscribe(
+                &state,
+                move |this: &mut Self, state, ev: &InputEvent, cx| {
+                    if !matches!(ev, InputEvent::Change) {
+                        return;
                     }
-                });
-            }));
+                    let value = state.read(cx).value().trim().to_string();
+                    this.main.update(cx, |m, cx| {
+                        if let Some(dest) = m.config.destinations.iter_mut().find(|d| d.id == id) {
+                            set(dest, value);
+                            // Un destino sin clave o servidor no puede quedar activo.
+                            if !dest.is_configured() {
+                                dest.enabled = false;
+                            }
+                            m.settings_changed(cx);
+                        }
+                    });
+                },
+            ));
             state
         };
         let [name_placeholder, server_placeholder, key_placeholder] = dest_placeholders();
-        let name = field(&dest.name, name_placeholder, false, |d, v| d.name = if v.is_empty() { d.platform.label().into() } else { v }, cx);
-        let server = field(&dest.server, server_placeholder, false, |d, v| d.server = v, cx);
+        let name = field(
+            &dest.name,
+            name_placeholder,
+            false,
+            |d, v| {
+                d.name = if v.is_empty() {
+                    d.platform.label().into()
+                } else {
+                    v
+                }
+            },
+            cx,
+        );
+        let server = field(
+            &dest.server,
+            server_placeholder,
+            false,
+            |d, v| d.server = v,
+            cx,
+        );
         let key = field(&dest.key, key_placeholder, true, |d, v| d.key = v, cx);
-        self.dests.push(DestInputs { id, name, server, key });
+        self.dests.push(DestInputs {
+            id,
+            name,
+            server,
+            key,
+        });
     }
 
     /// Pone en el idioma actual los textos de ejemplo de los campos.
@@ -274,17 +332,29 @@ impl SettingsView {
             input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
         };
         for dest in &self.dests {
-            for (input, text) in [&dest.name, &dest.server, &dest.key].into_iter().zip(dest_placeholders()) {
+            for (input, text) in [&dest.name, &dest.server, &dest.key]
+                .into_iter()
+                .zip(dest_placeholders())
+            {
                 set(input, text);
             }
         }
-        for (input, text) in self.youtube_client.iter().zip(youtube_client_placeholders()) {
+        for (input, text) in self
+            .youtube_client
+            .iter()
+            .zip(youtube_client_placeholders())
+        {
             set(input, text);
         }
     }
 
     /// Crea los campos de destinos nuevos y actualiza las claves o servidores cambiados desde fuera.
-    fn sync_dest_inputs(&mut self, main: &Entity<MainView>, window: &mut Window, cx: &mut Context<Self>) {
+    fn sync_dest_inputs(
+        &mut self,
+        main: &Entity<MainView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Se llama con cada cambio de la app: sólo se copia lo que hay que tocar.
         let (mut missing, mut updates) = (Vec::new(), Vec::new());
         for dest in &main.read(cx).config.destinations {
@@ -337,12 +407,19 @@ impl SettingsView {
 
 /// Textos de ejemplo de los campos de un destino: nombre, servidor y clave.
 fn dest_placeholders() -> [&'static str; 3] {
-    [tr("Nombre", "Name"), tr("rtmps://servidor/app", "rtmps://server/app"), tr("Clave de emisión", "Stream key")]
+    [
+        tr("Nombre", "Name"),
+        tr("rtmps://servidor/app", "rtmps://server/app"),
+        tr("Clave de emisión", "Stream key"),
+    ]
 }
 
 /// Textos de ejemplo del cliente OAuth de YouTube: Client ID y secreto.
 fn youtube_client_placeholders() -> [&'static str; 2] {
-    ["Client ID (….apps.googleusercontent.com)", tr("Secreto del cliente", "Client secret")]
+    [
+        "Client ID (….apps.googleusercontent.com)",
+        tr("Secreto del cliente", "Client secret"),
+    ]
 }
 
 /// Opciones del selector de micrófono: el predeterminado del sistema (con el
@@ -354,7 +431,11 @@ pub fn mic_choices(
     current: &Option<String>,
 ) -> Vec<(String, Option<String>)> {
     let default = match default {
-        Some(d) => trf!("Predeterminado del sistema ({})", "System default ({})", d.name),
+        Some(d) => trf!(
+            "Predeterminado del sistema ({})",
+            "System default ({})",
+            d.name
+        ),
         None => tr("Predeterminado del sistema", "System default").into(),
     };
     let mut out = vec![(default, None)];
@@ -364,7 +445,10 @@ pub fn mic_choices(
             .as_deref()
             .and_then(devices::name_from_unique_id)
             .unwrap_or_else(|| tr("Micrófono", "Microphone").into());
-        out.push((trf!("{name} (no conectado)", "{name} (not connected)"), current.clone()));
+        out.push((
+            trf!("{name} (no conectado)", "{name} (not connected)"),
+            current.clone(),
+        ));
     }
     out
 }
@@ -378,8 +462,16 @@ fn choice<T: Clone + PartialEq + 'static>(
     disabled: bool,
     apply: fn(&mut MainView, T, &mut Context<MainView>),
 ) -> AnyElement {
-    let label = options.iter().find(|(_, v)| *v == current).map(|(l, _)| l.clone()).unwrap_or_else(|| "—".into());
-    let button = Button::new(id).outline().small().label(label).dropdown_caret(true);
+    let label = options
+        .iter()
+        .find(|(_, v)| *v == current)
+        .map(|(l, _)| l.clone())
+        .unwrap_or_else(|| "—".into());
+    let button = Button::new(id)
+        .outline()
+        .small()
+        .label(label)
+        .dropdown_caret(true);
     if disabled {
         return button.disabled(true).into_any_element();
     }
@@ -389,16 +481,23 @@ fn choice<T: Clone + PartialEq + 'static>(
             for (label, value) in options.iter().cloned() {
                 let weak = weak.clone();
                 let checked = value == current;
-                menu = menu.item(PopupMenuItem::new(label).checked(checked).on_click(move |_, _, cx| {
-                    weak.update(cx, |m, cx| apply(m, value.clone(), cx)).ok();
-                }));
+                menu = menu.item(PopupMenuItem::new(label).checked(checked).on_click(
+                    move |_, _, cx| {
+                        weak.update(cx, |m, cx| apply(m, value.clone(), cx)).ok();
+                    },
+                ));
             }
             menu
         })
         .into_any_element()
 }
 
-fn field(label: &'static str, hint: Option<&'static str>, control: impl IntoElement, cx: &App) -> Div {
+fn field(
+    label: &'static str,
+    hint: Option<&'static str>,
+    control: impl IntoElement,
+    cx: &App,
+) -> Div {
     let theme = cx.theme();
     h_flex()
         .items_start()
@@ -409,7 +508,14 @@ fn field(label: &'static str, hint: Option<&'static str>, control: impl IntoElem
                 .w(px(210.))
                 .flex_none()
                 .child(div().text_sm().child(label))
-                .when_some(hint, |el, hint| el.child(div().text_xs().text_color(theme.muted_foreground).child(hint))),
+                .when_some(hint, |el, hint| {
+                    el.child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(hint),
+                    )
+                }),
         )
         .child(div().flex_1().min_w_0().child(control))
 }
@@ -422,7 +528,11 @@ enum TwitchOption {
 }
 
 /// Cambia una opción de Twitch del destino `id`.
-fn set_twitch(main: &Entity<MainView>, id: u64, option: TwitchOption) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
+fn set_twitch(
+    main: &Entity<MainView>,
+    id: u64,
+    option: TwitchOption,
+) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
     on(main, move |m: &mut MainView, on: &bool, _, cx| {
         if let Some(d) = m.config.destinations.iter_mut().find(|d| d.id == id) {
             match option {
@@ -437,32 +547,54 @@ fn set_twitch(main: &Entity<MainView>, id: u64, option: TwitchOption) -> impl Fn
 
 /// Opciones propias de Twitch: Enhanced Broadcasting (con Dual Format y su
 /// estado en directo) y el modo prueba.
-fn twitch_block(ix: usize, dest: &Destination, main: &Entity<MainView>, m: &MainView, cx: &App) -> Div {
+fn twitch_block(
+    ix: usize,
+    dest: &Destination,
+    main: &Entity<MainView>,
+    m: &MainView,
+    cx: &App,
+) -> Div {
     use crate::engine::enhanced::EnhancedState;
     let theme = cx.theme();
     let main = main.clone();
     let id = dest.id;
     let vertical_on = m.config.vertical.enabled;
-    let status = (dest.enhanced && m.stats.streaming).then(|| m.stats.enhanced.clone()).flatten().map(|state| match state {
-        EnhancedState::Preparing => {
-            (tr("Pidiendo las calidades a Twitch…", "Requesting qualities from Twitch…").to_string(), theme.muted_foreground)
-        }
-        EnhancedState::Active { summary, warning } => (
-            match warning {
-                Some(w) => trf!("En directo: {summary}. Aviso de Twitch: {w}", "Live: {summary}. Twitch warning: {w}"),
-                None => trf!("En directo: {summary}", "Live: {summary}"),
-            },
-            palette::ok(),
-        ),
-        EnhancedState::Fallback(reason) => (
-            trf!(
-                "No disponible ({reason}). Twitch recibe la emisión normal.",
-                "Unavailable ({reason}). Twitch gets the regular stream."
+    let status = (dest.enhanced && m.stats.streaming)
+        .then(|| m.stats.enhanced.clone())
+        .flatten()
+        .map(|state| match state {
+            EnhancedState::Preparing => (
+                tr(
+                    "Pidiendo las calidades a Twitch…",
+                    "Requesting qualities from Twitch…",
+                )
+                .to_string(),
+                theme.muted_foreground,
             ),
-            palette::warn(),
-        ),
-    });
-    let hint = |text: &'static str| div().text_xs().text_color(theme.muted_foreground).child(text);
+            EnhancedState::Active { summary, warning } => (
+                match warning {
+                    Some(w) => trf!(
+                        "En directo: {summary}. Aviso de Twitch: {w}",
+                        "Live: {summary}. Twitch warning: {w}"
+                    ),
+                    None => trf!("En directo: {summary}", "Live: {summary}"),
+                },
+                palette::ok(),
+            ),
+            EnhancedState::Fallback(reason) => (
+                trf!(
+                    "No disponible ({reason}). Twitch recibe la emisión normal.",
+                    "Unavailable ({reason}). Twitch gets the regular stream."
+                ),
+                palette::warn(),
+            ),
+        });
+    let hint = |text: &'static str| {
+        div()
+            .text_xs()
+            .text_color(theme.muted_foreground)
+            .child(text)
+    };
     v_flex()
         .gap_1p5()
         .pt_1()
@@ -567,8 +699,13 @@ impl SettingsView {
         let youtube = m.youtube.clone();
         let twitch_connected = m.config.twitch.is_some();
         let first_twitch = m.config.primary_destination(Platform::Twitch).map(|d| d.id);
-        let first_youtube = m.config.primary_destination(Platform::YouTube).map(|d| d.id);
-        let has_youtube_vertical = dests.iter().any(|d| d.platform == Platform::YouTube && Some(d.id) != first_youtube);
+        let first_youtube = m
+            .config
+            .primary_destination(Platform::YouTube)
+            .map(|d| d.id);
+        let has_youtube_vertical = dests
+            .iter()
+            .any(|d| d.platform == Platform::YouTube && Some(d.id) != first_youtube);
         let theme = cx.theme().clone();
         let vertical_on = m.config.vertical.enabled;
         let cards = dests.iter().enumerate().filter_map(|(ix, dest)| {
@@ -865,15 +1002,31 @@ impl SettingsView {
         let vertical = m.config.vertical.clone();
         let live = m.is_live();
         let cx: &App = cx;
-        let mut vertical_resolutions: Vec<(String, (u32, u32))> =
-            VERTICAL_RESOLUTIONS.iter().map(|(w, h, label)| (label.to_string(), (*w, *h))).collect();
-        if !vertical_resolutions.iter().any(|(_, r)| *r == (vertical.width, vertical.height)) {
-            vertical_resolutions.push((format!("{}×{}", vertical.width, vertical.height), (vertical.width, vertical.height)));
+        let mut vertical_resolutions: Vec<(String, (u32, u32))> = VERTICAL_RESOLUTIONS
+            .iter()
+            .map(|(w, h, label)| (label.to_string(), (*w, *h)))
+            .collect();
+        if !vertical_resolutions
+            .iter()
+            .any(|(_, r)| *r == (vertical.width, vertical.height))
+        {
+            vertical_resolutions.push((
+                format!("{}×{}", vertical.width, vertical.height),
+                (vertical.width, vertical.height),
+            ));
         }
-        let mut resolutions: Vec<(String, (u32, u32))> =
-            RESOLUTIONS.iter().map(|(w, h, label)| (label.to_string(), (*w, *h))).collect();
-        if !resolutions.iter().any(|(_, r)| *r == (video.width, video.height)) {
-            resolutions.push((format!("{}×{}", video.width, video.height), (video.width, video.height)));
+        let mut resolutions: Vec<(String, (u32, u32))> = RESOLUTIONS
+            .iter()
+            .map(|(w, h, label)| (label.to_string(), (*w, *h)))
+            .collect();
+        if !resolutions
+            .iter()
+            .any(|(_, r)| *r == (video.width, video.height))
+        {
+            resolutions.push((
+                format!("{}×{}", video.width, video.height),
+                (video.width, video.height),
+            ));
         }
         v_flex()
             .when(live, |el| {
@@ -1030,8 +1183,11 @@ impl SettingsView {
         let codec = m.config.output.record_codec;
         let recording = m.stats.recording;
         let dir_state = self.record_dir.clone();
-        let browse = Button::new("browse-dir").outline().small().label(tr("Elegir…", "Choose…")).on_click(cx.listener(
-            move |_, _: &ClickEvent, window, cx| {
+        let browse = Button::new("browse-dir")
+            .outline()
+            .small()
+            .label(tr("Elegir…", "Choose…"))
+            .on_click(cx.listener(move |_, _: &ClickEvent, window, cx| {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: false,
                     directories: true,
@@ -1040,8 +1196,16 @@ impl SettingsView {
                 });
                 let dir_state = dir_state.clone();
                 cx.spawn_in(window, async move |this, cx| {
-                    let Ok(Ok(Some(paths))) = paths.await else { return };
-                    let Some(dir) = paths.into_iter().next().map(|p| p.to_string_lossy().to_string()) else { return };
+                    let Ok(Ok(Some(paths))) = paths.await else {
+                        return;
+                    };
+                    let Some(dir) = paths
+                        .into_iter()
+                        .next()
+                        .map(|p| p.to_string_lossy().to_string())
+                    else {
+                        return;
+                    };
                     this.update_in(cx, |this, window, cx| {
                         dir_state.update(cx, |s, cx| s.set_value(dir.clone(), window, cx));
                         this.main.update(cx, |m, cx| {
@@ -1052,11 +1216,15 @@ impl SettingsView {
                     .ok();
                 })
                 .detach();
-            },
-        ));
-        let reveal = Button::new("reveal-dir").ghost().small().icon(IconName::FolderOpen).tooltip(tr("Abrir en Finder", "Open in Finder")).on_click(
-            on(&main, |m, _: &ClickEvent, _, cx| cx.open_with_system(std::path::Path::new(&m.config.output.record_dir))),
-        );
+            }));
+        let reveal = Button::new("reveal-dir")
+            .ghost()
+            .small()
+            .icon(IconName::FolderOpen)
+            .tooltip(tr("Abrir en Finder", "Open in Finder"))
+            .on_click(on(&main, |m, _: &ClickEvent, _, cx| {
+                cx.open_with_system(std::path::Path::new(&m.config.output.record_dir))
+            }));
         let app: &App = cx;
         let codec_name = match codec {
             RecordCodec::Hevc => "HEVC",
@@ -1147,41 +1315,72 @@ impl SettingsView {
         let m = main.read(cx);
         let bindings = m.config.mouse_buttons.clone();
         let learning = m.mouse_learning;
-        let scenes: Vec<(u64, String)> = m.config.scenes.iter().map(|s| (s.id, s.name.clone())).collect();
+        let scenes: Vec<(u64, String)> = m
+            .config
+            .scenes
+            .iter()
+            .map(|s| (s.id, s.name.clone()))
+            .collect();
         let cx: &App = cx;
         let theme = cx.theme();
         let rows = bindings.iter().map(|binding| {
             let button = binding.button;
-            let mut options: Vec<(String, (i64, MouseAction))> =
-                mouse_actions(&scenes).into_iter().map(|(label, action)| (label, (button, action))).collect();
+            let mut options: Vec<(String, (i64, MouseAction))> = mouse_actions(&scenes)
+                .into_iter()
+                .map(|(label, action)| (label, (button, action)))
+                .collect();
             if !options.iter().any(|(_, (_, a))| *a == binding.action) {
-                options.push((tr("Escena borrada (no hace nada)", "Deleted scene (does nothing)").into(), (button, binding.action)));
+                options.push((
+                    tr(
+                        "Escena borrada (no hace nada)",
+                        "Deleted scene (does nothing)",
+                    )
+                    .into(),
+                    (button, binding.action),
+                ));
             }
             h_flex()
                 .gap_4()
                 .py_1p5()
-                .child(div().w(px(210.)).flex_none().text_sm().child(mouse_button_name(button)))
+                .child(
+                    div()
+                        .w(px(210.))
+                        .flex_none()
+                        .text_sm()
+                        .child(mouse_button_name(button)),
+                )
                 .child(
                     h_flex()
                         .flex_1()
                         .min_w_0()
                         .gap_2()
-                        .child(choice(("mouse-action", button as usize), main, options, (button, binding.action), false, |m, (b, a), cx| {
-                            m.set_mouse_action(b, a, cx)
-                        }))
+                        .child(choice(
+                            ("mouse-action", button as usize),
+                            main,
+                            options,
+                            (button, binding.action),
+                            false,
+                            |m, (b, a), cx| m.set_mouse_action(b, a, cx),
+                        ))
                         .child(
                             Button::new(("mouse-remove", button as usize))
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::Delete)
                                 .tooltip(tr("Quitar este botón", "Remove this button"))
-                                .on_click(on(main, move |m, _: &ClickEvent, _, cx| m.remove_mouse_button(button, cx))),
+                                .on_click(on(main, move |m, _: &ClickEvent, _, cx| {
+                                    m.remove_mouse_button(button, cx)
+                                })),
                         ),
                 )
         });
-        let missing_permission = (learning || !bindings.is_empty()) && !::platform::input::has_permission();
+        let missing_permission =
+            (learning || !bindings.is_empty()) && !::platform::input::has_permission();
         let language = m.config.ui.language;
-        let languages = crate::i18n::Language::ALL.iter().map(|l| (l.label().to_string(), *l)).collect();
+        let languages = crate::i18n::Language::ALL
+            .iter()
+            .map(|l| (l.label().to_string(), *l))
+            .collect();
         v_flex()
             .child(
                 h_flex()
@@ -1262,19 +1461,54 @@ fn mouse_button_name(button: i64) -> String {
 /// clic sin querer no debe cortar un directo.
 fn mouse_actions(scenes: &[(u64, String)]) -> Vec<(String, MouseAction)> {
     let mut out = vec![
-        (tr("Escena siguiente", "Next scene").to_string(), MouseAction::NextScene),
-        (tr("Escena anterior", "Previous scene").into(), MouseAction::PreviousScene),
-        (tr("Volver a la escena de antes", "Back to the last scene").into(), MouseAction::LastScene),
-    ];
-    out.extend(scenes.iter().map(|(id, name)| (trf!("Ir a «{name}»", "Go to “{name}”"), MouseAction::Scene(*id))));
-    out.extend([
-        (tr("Silenciar o activar el micrófono", "Mute or unmute the mic").into(), MouseAction::ToggleMic),
-        (tr("Silenciar o activar el audio del sistema", "Mute or unmute system audio").into(), MouseAction::ToggleSystemAudio),
         (
-            tr("Iniciar o pausar las cuentas atrás de la escena", "Start or pause the scene's countdowns").into(),
+            tr("Escena siguiente", "Next scene").to_string(),
+            MouseAction::NextScene,
+        ),
+        (
+            tr("Escena anterior", "Previous scene").into(),
+            MouseAction::PreviousScene,
+        ),
+        (
+            tr("Volver a la escena de antes", "Back to the last scene").into(),
+            MouseAction::LastScene,
+        ),
+    ];
+    out.extend(scenes.iter().map(|(id, name)| {
+        (
+            trf!("Ir a «{name}»", "Go to “{name}”"),
+            MouseAction::Scene(*id),
+        )
+    }));
+    out.extend([
+        (
+            tr("Silenciar o activar el micrófono", "Mute or unmute the mic").into(),
+            MouseAction::ToggleMic,
+        ),
+        (
+            tr(
+                "Silenciar o activar el audio del sistema",
+                "Mute or unmute system audio",
+            )
+            .into(),
+            MouseAction::ToggleSystemAudio,
+        ),
+        (
+            tr(
+                "Iniciar o pausar las cuentas atrás de la escena",
+                "Start or pause the scene's countdowns",
+            )
+            .into(),
             MouseAction::ToggleCountdowns,
         ),
-        (tr("Quitar el mensaje destacado del chat", "Clear the highlighted chat message").into(), MouseAction::ClearChatHighlight),
+        (
+            tr(
+                "Quitar el mensaje destacado del chat",
+                "Clear the highlighted chat message",
+            )
+            .into(),
+            MouseAction::ClearChatHighlight,
+        ),
     ]);
     out
 }
@@ -1303,6 +1537,12 @@ impl Render for SettingsView {
             _ => self.mouse_tab(cx),
         };
         // Las pestañas las pinta el diálogo (ver `open_tab`): aquí sólo el cuerpo.
-        div().size_full().child(v_flex().size_full().pr_2().overflow_y_scrollbar().child(body))
+        div().size_full().child(
+            v_flex()
+                .size_full()
+                .pr_2()
+                .overflow_y_scrollbar()
+                .child(body),
+        )
     }
 }

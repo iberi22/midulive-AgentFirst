@@ -19,8 +19,8 @@ use std::time::Duration;
 
 use objc2_core_foundation::{CFMachPort, CFRetained, CFRunLoop, kCFRunLoopCommonModes};
 use objc2_core_graphics::{
-    CGEvent, CGEventField, CGEventMask, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventTapProxy,
-    CGEventType, CGPreflightPostEventAccess, CGRequestPostEventAccess,
+    CGEvent, CGEventField, CGEventMask, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement,
+    CGEventTapProxy, CGEventType, CGPreflightPostEventAccess, CGRequestPostEventAccess,
 };
 
 /// Primer botón que se puede asignar (la rueda). Los anteriores son los principales.
@@ -45,7 +45,14 @@ impl MouseButtonHook {
         let (b, l) = (buttons.clone(), learning.clone());
         let spawned = std::thread::Builder::new()
             .name("midulive-mouse".into())
-            .spawn(move || run(State { buttons: b, learning: l, on_press, port: OnceCell::new() }));
+            .spawn(move || {
+                run(State {
+                    buttons: b,
+                    learning: l,
+                    on_press,
+                    port: OnceCell::new(),
+                })
+            });
         if let Err(e) = spawned {
             log::warn!("No se pudo crear el hilo del ratón: {e}");
         }
@@ -79,16 +86,21 @@ struct State {
 impl State {
     fn captures(&self, button: i64) -> bool {
         (FIRST_EXTRA_BUTTON..64).contains(&button)
-            && (self.learning.load(Ordering::Relaxed) || self.buttons.load(Ordering::Relaxed) & 1 << button != 0)
+            && (self.learning.load(Ordering::Relaxed)
+                || self.buttons.load(Ordering::Relaxed) & 1 << button != 0)
     }
 }
 
 fn run(state: State) {
     // Vive lo que el proceso: el callback lo recibe como puntero.
     let state: &'static State = Box::leak(Box::new(state));
-    let mask: CGEventMask = [CGEventType::OtherMouseDown, CGEventType::OtherMouseUp, CGEventType::OtherMouseDragged]
-        .iter()
-        .fold(0, |mask, ty| mask | 1 << ty.0);
+    let mask: CGEventMask = [
+        CGEventType::OtherMouseDown,
+        CGEventType::OtherMouseUp,
+        CGEventType::OtherMouseDragged,
+    ]
+    .iter()
+    .fold(0, |mask, ty| mask | 1 << ty.0);
     let mut asked = false;
     let port = loop {
         // SAFETY: `tap_callback` cumple el contrato de `CGEventTapCallBack` y
@@ -147,7 +159,10 @@ unsafe extern "C-unwind" fn tap_callback(
             return pass;
         }
         // SAFETY: ver el comentario de la función.
-        let button = CGEvent::integer_value_field(Some(unsafe { event.as_ref() }), CGEventField::MouseEventButtonNumber);
+        let button = CGEvent::integer_value_field(
+            Some(unsafe { event.as_ref() }),
+            CGEventField::MouseEventButtonNumber,
+        );
         if !state.captures(button) {
             return pass;
         }

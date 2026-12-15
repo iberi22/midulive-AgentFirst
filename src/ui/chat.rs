@@ -98,7 +98,9 @@ pub struct Message {
 impl Message {
     /// Aviso del moderador al canal.
     pub fn is_alert(&self) -> bool {
-        self.name.trim_start_matches('@').eq_ignore_ascii_case(MODERATOR)
+        self.name
+            .trim_start_matches('@')
+            .eq_ignore_ascii_case(MODERATOR)
             && self
                 .text
                 .split(|c: char| !(c.is_alphanumeric() || c == '@' || c == '_'))
@@ -152,7 +154,12 @@ pub struct Chat {
 }
 
 impl Chat {
-    pub fn new(main: WeakEntity<MainView>, engine: Engine, ui: &UiSettings, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        main: WeakEntity<MainView>,
+        engine: Engine,
+        ui: &UiSettings,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             main,
             engine,
@@ -221,7 +228,11 @@ impl Chat {
                 })
                 .detach();
             }
-            self.lines.push_back(ChatLine { key, line, deleted: false });
+            self.lines.push_back(ChatLine {
+                key,
+                line,
+                deleted: false,
+            });
             added += 1;
         }
         if added == 0 {
@@ -249,14 +260,27 @@ impl Chat {
 
     /// Pasa los últimos mensajes a las fuentes «Chat» (que sólo trabajan si se ven).
     fn update_feeds(&self) {
-        let mut left = [(Platform::Twitch, FEED_LINES), (Platform::YouTube, FEED_LINES)];
+        let mut left = [
+            (Platform::Twitch, FEED_LINES),
+            (Platform::YouTube, FEED_LINES),
+        ];
         let mut messages = Vec::new();
         for line in self.lines.iter().rev().filter(|line| !line.deleted) {
-            let Line::Message(message) = &line.line else { continue };
-            let Some((_, left)) = left.iter_mut().find(|(p, left)| *p == message.platform && *left > 0) else { continue };
+            let Line::Message(message) = &line.line else {
+                continue;
+            };
+            let Some((_, left)) = left
+                .iter_mut()
+                .find(|(p, left)| *p == message.platform && *left > 0)
+            else {
+                continue;
+            };
             if message.super_chat.is_some() || !message.text.trim().is_empty() {
                 *left -= 1;
-                messages.push(ChatMessage { platform: message.platform, content: self.highlight(line.key, message) });
+                messages.push(ChatMessage {
+                    platform: message.platform,
+                    content: self.highlight(line.key, message),
+                });
             }
         }
         messages.reverse();
@@ -277,7 +301,9 @@ impl Chat {
         }
         self.alerts.retain(|(_, message)| !matches(message));
         // Un mensaje borrado por moderación deja de verse también en el directo.
-        if changed.iter().any(|(_, key)| Some(*key) == self.on_stream) || self.on_stream_copy.as_ref().is_some_and(&matches) {
+        if changed.iter().any(|(_, key)| Some(*key) == self.on_stream)
+            || self.on_stream_copy.as_ref().is_some_and(&matches)
+        {
             self.hide_on_stream(cx);
         }
         self.scroller.update(cx, |s, cx| {
@@ -295,10 +321,15 @@ impl Chat {
             self.clear_twitch_alerts();
         }
         let before = self.lines.len();
-        self.lines.retain(|line| !matches!(&line.line, Line::Message(m) if m.platform == platform));
+        self.lines
+            .retain(|line| !matches!(&line.line, Line::Message(m) if m.platform == platform));
         if self.lines.len() != before {
             self.alerts.retain(|(_, m)| m.platform != platform);
-            if self.on_stream_copy.as_ref().is_some_and(|m| m.platform == platform) {
+            if self
+                .on_stream_copy
+                .as_ref()
+                .is_some_and(|m| m.platform == platform)
+            {
                 self.hide_on_stream(cx);
             }
             let count = self.lines.len();
@@ -314,7 +345,12 @@ impl Chat {
             self.hide_on_stream(cx);
             return;
         }
-        let Some(Line::Message(message)) = self.lines.iter().find(|l| l.key == key && !l.deleted).map(|l| &l.line) else {
+        let Some(Line::Message(message)) = self
+            .lines
+            .iter()
+            .find(|l| l.key == key && !l.deleted)
+            .map(|l| &l.line)
+        else {
             return;
         };
         let message = message.clone();
@@ -327,11 +363,16 @@ impl Chat {
 
     /// Pasa al directo el mensaje elegido con las imágenes que ya han llegado.
     fn update_on_stream(&mut self, cx: &mut Context<Self>) {
-        let (Some(key), Some(message), Some(main)) = (self.on_stream, &self.on_stream_copy, self.main.upgrade()) else {
+        let (Some(key), Some(message), Some(main)) =
+            (self.on_stream, &self.on_stream_copy, self.main.upgrade())
+        else {
             return;
         };
         let avatar = self.avatars.get(&message.author).cloned();
-        let highlight = ChatHighlight { avatar, ..self.highlight(key, message) };
+        let highlight = ChatHighlight {
+            avatar,
+            ..self.highlight(key, message)
+        };
         main.update(cx, |m, cx| m.show_chat_highlight(Some(highlight), cx));
     }
 
@@ -340,7 +381,10 @@ impl Chat {
         let paid = message.super_chat.as_ref();
         ChatHighlight {
             key,
-            name: paid.map_or_else(|| message.name.clone(), |paid| format!("{} · {}", message.name, paid.amount)),
+            name: paid.map_or_else(
+                || message.name.clone(),
+                |paid| format!("{} · {}", message.name, paid.amount),
+            ),
             color: paid.map_or_else(|| rgb_of(name_color(message)), |paid| paid.color),
             background: paid.map(|paid| paid.background),
             text: message.text.clone(),
@@ -369,8 +413,12 @@ impl Chat {
             let file = super::twitch::download_image(url.clone()).await;
             this.update(cx, |this, cx| {
                 let picture = file.and_then(|file| {
-                    let format = image_format(&file).ok_or_else(|| anyhow::anyhow!("formato desconocido"))?;
-                    Ok(Picture::Ready(Arc::new(Image::from_bytes(format, file.clone())), file.into()))
+                    let format = image_format(&file)
+                        .ok_or_else(|| anyhow::anyhow!("formato desconocido"))?;
+                    Ok(Picture::Ready(
+                        Arc::new(Image::from_bytes(format, file.clone())),
+                        file.into(),
+                    ))
                 });
                 let picture = picture.unwrap_or_else(|e| {
                     log::warn!("Emoji del chat: {e:#}");
@@ -379,7 +427,11 @@ impl Chat {
                     Picture::Failed
                 });
                 this.pictures.insert(url.clone(), picture);
-                if this.on_stream_copy.as_ref().is_some_and(|m| m.emotes.iter().any(|e| e.url == url)) {
+                if this
+                    .on_stream_copy
+                    .as_ref()
+                    .is_some_and(|m| m.emotes.iter().any(|e| e.url == url))
+                {
                     this.update_on_stream(cx);
                 }
                 this.refresh_twitch_alert(|_, emotes| emotes.iter().any(|e| e.url == url));
@@ -397,7 +449,10 @@ impl Chat {
             return;
         }
         let twitch = match message.platform {
-            Platform::Twitch => self.main.upgrade().and_then(|m| m.read(cx).twitch.read(cx).client()),
+            Platform::Twitch => self
+                .main
+                .upgrade()
+                .and_then(|m| m.read(cx).twitch.read(cx).client()),
             _ => None,
         };
         let (url, author) = (message.avatar.clone(), message.author.clone());
@@ -409,7 +464,9 @@ impl Chat {
             let file = async {
                 let url = match (url, twitch) {
                     (Some(url), _) => url,
-                    (None, Some(client)) => super::twitch::blocking(move || client.avatar(&login)).await?,
+                    (None, Some(client)) => {
+                        super::twitch::blocking(move || client.avatar(&login)).await?
+                    }
                     (None, None) => anyhow::bail!("sin foto"),
                 };
                 super::twitch::download_image(url).await
@@ -418,7 +475,11 @@ impl Chat {
                 Ok(file) => {
                     this.update(cx, |this, cx| {
                         this.avatars.insert(author.clone(), file.into());
-                        if this.on_stream_copy.as_ref().is_some_and(|m| m.author == author) {
+                        if this
+                            .on_stream_copy
+                            .as_ref()
+                            .is_some_and(|m| m.author == author)
+                        {
                             this.update_on_stream(cx);
                         }
                         this.refresh_twitch_alert(|login, _| login == author);
@@ -447,7 +508,21 @@ fn image_format(file: &[u8]) -> Option<ImageFormat> {
         [0x89, b'P', b'N', b'G', ..] => ImageFormat::Png,
         [0xFF, 0xD8, ..] => ImageFormat::Jpeg,
         [b'G', b'I', b'F', ..] => ImageFormat::Gif,
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => ImageFormat::Webp,
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => ImageFormat::Webp,
         _ => return None,
     })
 }
@@ -462,25 +537,34 @@ pub fn words(text: &str) -> impl Iterator<Item = Range<usize>> {
 
 /// Terminaciones que cuentan como enlace aunque no lleven `https://`.
 const LINK_ENDINGS: [&str; 18] = [
-    "com", "net", "org", "dev", "io", "es", "tv", "gg", "app", "ai", "co", "me", "be", "ly", "sh", "xyz", "info", "eu",
+    "com", "net", "org", "dev", "io", "es", "tv", "gg", "app", "ai", "co", "me", "be", "ly", "sh",
+    "xyz", "info", "eu",
 ];
 
 /// Enlace dentro de una palabra: qué parte ocupa (sin la puntuación que lo
 /// rodea) y la dirección que abre.
 fn find_link(word: &str) -> Option<(Range<usize>, String)> {
-    let start = word.len() - word.trim_start_matches(['(', '[', '<', '"', '\'', '«', '¡', '¿']).len();
-    let mut label = word[start..].trim_end_matches(['.', ',', ';', ':', '!', '?', ']', '>', '"', '\'', '»']);
+    let start = word.len()
+        - word
+            .trim_start_matches(['(', '[', '<', '"', '\'', '«', '¡', '¿'])
+            .len();
+    let mut label =
+        word[start..].trim_end_matches(['.', ',', ';', ':', '!', '?', ']', '>', '"', '\'', '»']);
     if !label.contains('(') {
         label = label.trim_end_matches([')', '.', ',']);
     }
     let lower = label.to_ascii_lowercase();
-    let (rest, url) = match lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://")) {
+    let (rest, url) = match lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+    {
         Some(rest) => (rest, label.to_string()),
         None => (lower.as_str(), format!("https://{label}")),
     };
     let host = rest.split(['/', '?', '#']).next()?;
     let (name, ending) = host.split(':').next()?.rsplit_once('.')?;
-    let valid = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '-');
+    let valid =
+        |part: &str| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '-');
     let explicit = rest.len() != lower.len() || host.starts_with("www.");
     (name.split('.').all(valid) && valid(ending) && (explicit || LINK_ENDINGS.contains(&ending)))
         .then(|| (start..start + label.len(), url))
@@ -507,8 +591,17 @@ fn pieces<'a>(text: &'a str, emotes: &'a [Emote]) -> Vec<(Piece<'a>, bool)> {
         for word in part.split_whitespace() {
             match find_link(word) {
                 Some((at, url)) => {
-                    let around = [Piece::Text(&word[..at.start]), Piece::Link(&word[at.clone()], url), Piece::Text(&word[at.end..])];
-                    out.extend(around.into_iter().filter(|p| *p != Piece::Text("")).map(|p| (p, false)));
+                    let around = [
+                        Piece::Text(&word[..at.start]),
+                        Piece::Link(&word[at.clone()], url),
+                        Piece::Text(&word[at.end..]),
+                    ];
+                    out.extend(
+                        around
+                            .into_iter()
+                            .filter(|p| *p != Piece::Text(""))
+                            .map(|p| (p, false)),
+                    );
                 }
                 None => out.push((Piece::Text(word), false)),
             }
@@ -525,7 +618,12 @@ fn pieces<'a>(text: &'a str, emotes: &'a [Emote]) -> Vec<(Piece<'a>, bool)> {
     let mut out = Vec::new();
     let mut at = 0;
     for emote in emotes {
-        let Some(code) = text.get(emote.range.clone()).filter(|_| emote.range.start >= at) else { continue };
+        let Some(code) = text
+            .get(emote.range.clone())
+            .filter(|_| emote.range.start >= at)
+        else {
+            continue;
+        };
         if emote.range.start > at {
             add_text(&mut out, &text[at..emote.range.start]);
         }
@@ -547,7 +645,9 @@ fn rgb_of(color: Hsla) -> u32 {
 /// Color del nombre: el elegido en Twitch o el del rango en YouTube; si no, uno
 /// estable por autor. Se aclara para que se lea sobre el fondo oscuro.
 pub fn name_color(message: &Message) -> Hsla {
-    const DEFAULTS: [u32; 8] = [0xFF4A80, 0x8A5CFF, 0x1E90FF, 0x2EC4B6, 0x9ACD32, 0xFF7F50, 0xDAA520, 0xFF69B4];
+    const DEFAULTS: [u32; 8] = [
+        0xFF4A80, 0x8A5CFF, 0x1E90FF, 0x2EC4B6, 0x9ACD32, 0xFF7F50, 0xDAA520, 0xFF69B4,
+    ];
     let role = || {
         message.badges.iter().find_map(|b| match b {
             Badge::Owner => Some(0xFFD600),
@@ -557,7 +657,10 @@ pub fn name_color(message: &Message) -> Hsla {
         })
     };
     let rgb_value = message.color.or_else(role).unwrap_or_else(|| {
-        let hash = message.author.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+        let hash = message
+            .author
+            .bytes()
+            .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
         DEFAULTS[hash as usize % DEFAULTS.len()]
     });
     let mut color: Hsla = rgb(rgb_value).into();
@@ -575,7 +678,9 @@ fn badge_box(id: usize, tip: String, scale: f32) -> Stateful<Div> {
         .size(px(18. * scale))
         .items_center()
         .justify_center()
-        .when(!tip.is_empty(), |el| el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)))
+        .when(!tip.is_empty(), |el| {
+            el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        })
 }
 
 fn badge_element(id: usize, badge: &Badge, twitch: &Twitch, scale: f32) -> Option<AnyElement> {
@@ -583,18 +688,39 @@ fn badge_element(id: usize, badge: &Badge, twitch: &Twitch, scale: f32) -> Optio
         badge_box(id, tip.into(), scale)
             .rounded(px(4.))
             .bg(rgb(color))
-            .child(icon.with_size(px(12. * scale)).text_color(gpui_kit::white()))
+            .child(
+                icon.with_size(px(12. * scale))
+                    .text_color(gpui_kit::white()),
+            )
             .into_any_element()
     };
     Some(match badge {
         Badge::Twitch(key) => {
             let (image, title) = twitch.badge(key)?;
-            badge_box(id, title, scale).when_some(image, |el, image| el.child(img(image).size_full())).into_any_element()
+            badge_box(id, title, scale)
+                .when_some(image, |el, image| el.child(img(image).size_full()))
+                .into_any_element()
         }
-        Badge::Owner => role(AppIcon::Radio.icon(), 0xCC0000, tr("Propietario del canal", "Channel owner")),
-        Badge::Moderator => role(AppIcon::Wrench.icon(), 0x5E84F1, tr("Moderador", "Moderator")),
-        Badge::Member => role(Icon::new(gpui_kit::component::IconName::Star), 0x2BA640, tr("Miembro", "Member")),
-        Badge::Verified => role(AppIcon::BadgeCheck.icon(), 0x606060, tr("Verificado", "Verified")),
+        Badge::Owner => role(
+            AppIcon::Radio.icon(),
+            0xCC0000,
+            tr("Propietario del canal", "Channel owner"),
+        ),
+        Badge::Moderator => role(
+            AppIcon::Wrench.icon(),
+            0x5E84F1,
+            tr("Moderador", "Moderator"),
+        ),
+        Badge::Member => role(
+            Icon::new(gpui_kit::component::IconName::Star),
+            0x2BA640,
+            tr("Miembro", "Member"),
+        ),
+        Badge::Verified => role(
+            AppIcon::BadgeCheck.icon(),
+            0x606060,
+            tr("Verificado", "Verified"),
+        ),
     })
 }
 
@@ -615,7 +741,9 @@ fn line_height() -> DefiniteLength {
 
 fn notice(chat: &Chat, key: u64, text: &str, color: Hsla, bg: Hsla) -> AnyElement {
     let pieces = pieces(text, &[]);
-    let links = pieces.iter().any(|(piece, _)| matches!(piece, Piece::Link(..)));
+    let links = pieces
+        .iter()
+        .any(|(piece, _)| matches!(piece, Piece::Link(..)));
     div()
         .id(("chat-notice", key as usize))
         .px_2()
@@ -625,7 +753,13 @@ fn notice(chat: &Chat, key: u64, text: &str, color: Hsla, bg: Hsla) -> AnyElemen
         .text_size(small_text_size(chat.scale()))
         .line_height(line_height())
         .text_color(color)
-        .map(|el| if links { el.child(rich_text(chat, None, pieces, None, palette::accent())) } else { el.child(text.to_string()) })
+        .map(|el| {
+            if links {
+                el.child(rich_text(chat, None, pieces, None, palette::accent()))
+            } else {
+                el.child(text.to_string())
+            }
+        })
         .into_any_element()
 }
 
@@ -633,77 +767,150 @@ fn notice(chat: &Chat, key: u64, text: &str, color: Hsla, bg: Hsla) -> AnyElemen
 const SPACE: f32 = 3.2;
 
 /// Texto con enlaces o emojis, detrás de `name`. Con `action` (`/me`), en cursiva y de ese color.
-fn rich_text(chat: &Chat, name: Option<Div>, pieces: Vec<(Piece<'_>, bool)>, action: Option<Hsla>, link: Hsla) -> Div {
+fn rich_text(
+    chat: &Chat,
+    name: Option<Div>,
+    pieces: Vec<(Piece<'_>, bool)>,
+    action: Option<Hsla>,
+    link: Hsla,
+) -> Div {
     let scale = chat.scale();
     let space_width = px(SPACE * scale);
     let emote_size = px(22. * scale);
     let word = |text: &str| div().max_w_full().child(text.to_string());
-    h_flex().flex_wrap().children(name).children(pieces.into_iter().enumerate().map(|(ix, (piece, space))| {
-        let el = match piece {
-            Piece::Text(text) => word(text).when_some(action, |el, color| el.text_color(color).italic()).into_any_element(),
-            Piece::Link(label, url) => word(label)
-                .id(("chat-link", ix))
-                .debug_selector(|| "chat-link".into())
-                .text_color(link)
-                .underline()
-                .cursor_pointer()
-                .on_click(move |_, _, cx| {
-                    // El clic es del enlace: no pone el mensaje en el directo.
-                    cx.stop_propagation();
-                    cx.open_url(&url);
-                })
-                .into_any_element(),
-            Piece::Emote(code, url) => match chat.pictures.get(url) {
-                Some(Picture::Ready(image, _)) => {
-                    img(image.clone()).size(emote_size).object_fit(ObjectFit::Contain).into_any_element()
-                }
-                Some(Picture::Loading) => div().size(emote_size).into_any_element(),
-                Some(Picture::Failed) | None => word(code).into_any_element(),
-            },
-        };
-        div().max_w_full().when(space, |d| d.mr(space_width)).child(el)
-    }))
+    h_flex()
+        .flex_wrap()
+        .children(name)
+        .children(pieces.into_iter().enumerate().map(|(ix, (piece, space))| {
+            let el = match piece {
+                Piece::Text(text) => word(text)
+                    .when_some(action, |el, color| el.text_color(color).italic())
+                    .into_any_element(),
+                Piece::Link(label, url) => word(label)
+                    .id(("chat-link", ix))
+                    .debug_selector(|| "chat-link".into())
+                    .text_color(link)
+                    .underline()
+                    .cursor_pointer()
+                    .on_click(move |_, _, cx| {
+                        // El clic es del enlace: no pone el mensaje en el directo.
+                        cx.stop_propagation();
+                        cx.open_url(&url);
+                    })
+                    .into_any_element(),
+                Piece::Emote(code, url) => match chat.pictures.get(url) {
+                    Some(Picture::Ready(image, _)) => img(image.clone())
+                        .size(emote_size)
+                        .object_fit(ObjectFit::Contain)
+                        .into_any_element(),
+                    Some(Picture::Loading) => div().size(emote_size).into_any_element(),
+                    Some(Picture::Failed) | None => word(code).into_any_element(),
+                },
+            };
+            div()
+                .max_w_full()
+                .when(space, |d| d.mr(space_width))
+                .child(el)
+        }))
 }
 
 /// Nombre del autor y texto de un mensaje.
 fn message_text(chat: &Chat, message: &Message, deleted: bool, muted: Hsla) -> AnyElement {
     // Sobre el fondo de un Super Chat todo va de su color.
-    let paid: Option<Hsla> = message.super_chat.as_ref().filter(|_| !deleted).map(|paid| rgb(paid.color).into());
+    let paid: Option<Hsla> = message
+        .super_chat
+        .as_ref()
+        .filter(|_| !deleted)
+        .map(|paid| rgb(paid.color).into());
     let color = paid.unwrap_or_else(|| name_color(message));
-    let body = if deleted { tr("mensaje eliminado", "message deleted") } else { message.text.as_str() };
+    let body = if deleted {
+        tr("mensaje eliminado", "message deleted")
+    } else {
+        message.text.as_str()
+    };
     let separator = match message.action {
         _ if body.is_empty() => "",
         true => " ",
         false => ": ",
     };
     // Con enlaces o emojis, cada trozo es un elemento; el resto, un solo texto.
-    let pieces = if deleted { Vec::new() } else { pieces(body, &message.emotes) };
-    if pieces.iter().any(|(piece, _)| !matches!(piece, Piece::Text(_))) {
+    let pieces = if deleted {
+        Vec::new()
+    } else {
+        pieces(body, &message.emotes)
+    };
+    if pieces
+        .iter()
+        .any(|(piece, _)| !matches!(piece, Piece::Text(_)))
+    {
         let name = format!("{}{}", message.name, separator.trim_end());
-        let name = div().max_w_full().mr(px(SPACE * chat.scale())).text_color(color).font_weight(FontWeight::BOLD).child(name);
+        let name = div()
+            .max_w_full()
+            .mr(px(SPACE * chat.scale()))
+            .text_color(color)
+            .font_weight(FontWeight::BOLD)
+            .child(name);
         let link = paid.unwrap_or(palette::accent());
-        return rich_text(chat, Some(name), pieces, message.action.then_some(color), link).into_any_element();
+        return rich_text(
+            chat,
+            Some(name),
+            pieces,
+            message.action.then_some(color),
+            link,
+        )
+        .into_any_element();
     }
     let text = format!("{}{separator}{body}", message.name);
     let name_end = message.name.len();
     let body_range = name_end + separator.len()..text.len();
-    let mut highlights =
-        vec![(0..name_end, HighlightStyle { color: Some(color), font_weight: Some(FontWeight::BOLD), ..Default::default() })];
+    let mut highlights = vec![(
+        0..name_end,
+        HighlightStyle {
+            color: Some(color),
+            font_weight: Some(FontWeight::BOLD),
+            ..Default::default()
+        },
+    )];
     if deleted || message.action {
         let color = if deleted { muted } else { color };
-        highlights.push((body_range, HighlightStyle { color: Some(color), font_style: Some(FontStyle::Italic), ..Default::default() }));
+        highlights.push((
+            body_range,
+            HighlightStyle {
+                color: Some(color),
+                font_style: Some(FontStyle::Italic),
+                ..Default::default()
+            },
+        ));
     }
-    StyledText::new(text).with_highlights(highlights).into_any_element()
+    StyledText::new(text)
+        .with_highlights(highlights)
+        .into_any_element()
 }
 
 /// Fila del chat. Un clic en cualquier punto del mensaje lo muestra en el directo (u otro lo quita).
-pub fn chat_line(chat: &Chat, line: &ChatLine, twitch: &Twitch, handle: WeakEntity<Chat>, cx: &App) -> AnyElement {
+pub fn chat_line(
+    chat: &Chat,
+    line: &ChatLine,
+    twitch: &Twitch,
+    handle: WeakEntity<Chat>,
+    cx: &App,
+) -> AnyElement {
     let on_stream = chat.on_stream == Some(line.key);
     let scale = chat.scale();
     let muted = cx.theme().muted_foreground;
     let message = match &line.line {
-        Line::Error(text) => return notice(chat, line.key, text, palette::live(), palette::live().opacity(0.12)),
-        Line::Notice(text) => return notice(chat, line.key, text, muted, palette::accent().opacity(0.1)),
+        Line::Error(text) => {
+            return notice(
+                chat,
+                line.key,
+                text,
+                palette::live(),
+                palette::live().opacity(0.12),
+            );
+        }
+        Line::Notice(text) => {
+            return notice(chat, line.key, text, muted, palette::accent().opacity(0.1));
+        }
         Line::Message(message) => message,
     };
     let label = message.label.as_ref().filter(|_| !line.deleted);
@@ -725,10 +932,21 @@ pub fn chat_line(chat: &Chat, line: &ChatLine, twitch: &Twitch, handle: WeakEnti
         .py_1()
         .rounded(px(4.))
         .line_height(line_height())
-        .when_some(tint, |el, color| el.border_l_2().border_color(color).bg(color.opacity(0.14)))
-        .when(on_stream, |el| el.bg(palette::accent().opacity(0.18)).debug_selector(|| "chat-line-on-stream".into()))
+        .when_some(tint, |el, color| {
+            el.border_l_2().border_color(color).bg(color.opacity(0.14))
+        })
+        .when(on_stream, |el| {
+            el.bg(palette::accent().opacity(0.18))
+                .debug_selector(|| "chat-line-on-stream".into())
+        })
         // Un Super Chat conserva su color también en el directo.
-        .when_some(paid, |el, paid| el.my_0p5().px_2().py_1p5().bg(rgb(paid.background)).text_color(rgb(paid.color)))
+        .when_some(paid, |el, paid| {
+            el.my_0p5()
+                .px_2()
+                .py_1p5()
+                .bg(rgb(paid.background))
+                .text_color(rgb(paid.color))
+        })
         .hover(|s| {
             s.bg(match (paid, tint) {
                 (Some(paid), _) => Hsla::from(rgb(paid.background)).opacity(0.9),
@@ -736,12 +954,26 @@ pub fn chat_line(chat: &Chat, line: &ChatLine, twitch: &Twitch, handle: WeakEnti
                 (None, None) => palette::row_hover(),
             })
         })
-        .child(div().flex_none().mt(px(scale)).child(super::platform_logo_sized(message.platform, 14. * scale, muted)))
+        .child(
+            div()
+                .flex_none()
+                .mt(px(scale))
+                .child(super::platform_logo_sized(
+                    message.platform,
+                    14. * scale,
+                    muted,
+                )),
+        )
         .children(message.badges.iter().enumerate().filter_map(|(n, badge)| {
             if matches!(badge, Badge::Twitch(_)) && !chat.twitch_badges {
                 return None;
             }
-            badge_element((key as usize).wrapping_mul(16).wrapping_add(n), badge, twitch, scale)
+            badge_element(
+                (key as usize).wrapping_mul(16).wrapping_add(n),
+                badge,
+                twitch,
+                scale,
+            )
         }))
         .child(
             div()
@@ -749,7 +981,12 @@ pub fn chat_line(chat: &Chat, line: &ChatLine, twitch: &Twitch, handle: WeakEnti
                 .min_w_0()
                 .text_size(text_size(scale))
                 .when_some(paid, |el, paid| {
-                    el.child(div().text_size(text_size(scale * 1.25)).font_weight(FontWeight::BOLD).child(paid.amount.clone()))
+                    el.child(
+                        div()
+                            .text_size(text_size(scale * 1.25))
+                            .font_weight(FontWeight::BOLD)
+                            .child(paid.amount.clone()),
+                    )
                 })
                 .when_some(label, |el, label| {
                     let color: Hsla = rgb(label.color).into();
@@ -760,7 +997,14 @@ pub fn chat_line(chat: &Chat, line: &ChatLine, twitch: &Twitch, handle: WeakEnti
                             .text_size(small_text_size(scale))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(color)
-                            .child(label.icon.icon().with_size(px(12. * scale)).mt(px(scale)).text_color(color))
+                            .child(
+                                label
+                                    .icon
+                                    .icon()
+                                    .with_size(px(12. * scale))
+                                    .mt(px(scale))
+                                    .text_color(color),
+                            )
                             .child(div().flex_1().min_w_0().child(label.text.clone())),
                     )
                 })
@@ -783,8 +1027,12 @@ pub fn chat_line(chat: &Chat, line: &ChatLine, twitch: &Twitch, handle: WeakEnti
                 .bottom_0()
                 .right(px(4.))
                 .items_center()
-                .when(!on_stream, |el| el.invisible().group_hover("chat-line", |s| s.visible()))
-                .when(on_stream, |el| el.debug_selector(|| "chat-on-stream-icon".into()))
+                .when(!on_stream, |el| {
+                    el.invisible().group_hover("chat-line", |s| s.visible())
+                })
+                .when(on_stream, |el| {
+                    el.debug_selector(|| "chat-on-stream-icon".into())
+                })
                 .child(
                     AppIcon::MonitorUp
                         .icon()
@@ -800,7 +1048,13 @@ pub fn chat_line(chat: &Chat, line: &ChatLine, twitch: &Twitch, handle: WeakEnti
 }
 
 /// Aviso del moderador fijado sobre el chat. Un clic en cualquier punto lo descarta.
-pub fn pinned_alert(chat: &Chat, key: u64, message: &Message, handle: WeakEntity<Chat>, cx: &App) -> AnyElement {
+pub fn pinned_alert(
+    chat: &Chat,
+    key: u64,
+    message: &Message,
+    handle: WeakEntity<Chat>,
+    cx: &App,
+) -> AnyElement {
     let muted = cx.theme().muted_foreground;
     div()
         .w_full()
@@ -832,7 +1086,11 @@ pub fn pinned_alert(chat: &Chat, key: u64, message: &Message, handle: WeakEntity
                         .text_color(cx.theme().foreground)
                         .child(message_text(chat, message, false, muted)),
                 )
-                .child(Icon::new(gpui_kit::component::IconName::Close).with_size(px(14.)).text_color(muted)),
+                .child(
+                    Icon::new(gpui_kit::component::IconName::Close)
+                        .with_size(px(14.))
+                        .text_color(muted),
+                ),
         )
         .into_any_element()
 }
@@ -864,11 +1122,34 @@ mod tests {
     fn finds_links_without_their_punctuation() {
         let link = |word: &str| find_link(word).map(|(at, url)| (word[at].to_string(), url));
         let found = |label: &str, url: &str| Some((label.to_string(), url.to_string()));
-        assert_eq!(link("https://midu.dev/a?b=1#c"), found("https://midu.dev/a?b=1#c", "https://midu.dev/a?b=1#c"));
+        assert_eq!(
+            link("https://midu.dev/a?b=1#c"),
+            found("https://midu.dev/a?b=1#c", "https://midu.dev/a?b=1#c")
+        );
         assert_eq!(link("(midu.dev)."), found("midu.dev", "https://midu.dev"));
-        assert_eq!(link("¡www.Ejemplo.cat/Ñ!"), found("www.Ejemplo.cat/Ñ", "https://www.Ejemplo.cat/Ñ"));
-        assert_eq!(link("https://es.wikipedia.org/wiki/Go_(lenguaje)"), found("https://es.wikipedia.org/wiki/Go_(lenguaje)", "https://es.wikipedia.org/wiki/Go_(lenguaje)"));
-        for word in ["hola", "hola...", "3.5", "main.rs", "ana@midu.dev", "https://", ".com", "a..com", "javascript:alert(1)", "file:///etc/hosts"] {
+        assert_eq!(
+            link("¡www.Ejemplo.cat/Ñ!"),
+            found("www.Ejemplo.cat/Ñ", "https://www.Ejemplo.cat/Ñ")
+        );
+        assert_eq!(
+            link("https://es.wikipedia.org/wiki/Go_(lenguaje)"),
+            found(
+                "https://es.wikipedia.org/wiki/Go_(lenguaje)",
+                "https://es.wikipedia.org/wiki/Go_(lenguaje)"
+            )
+        );
+        for word in [
+            "hola",
+            "hola...",
+            "3.5",
+            "main.rs",
+            "ana@midu.dev",
+            "https://",
+            ".com",
+            "a..com",
+            "javascript:alert(1)",
+            "file:///etc/hosts",
+        ] {
             assert_eq!(link(word), None, "{word}");
         }
     }
@@ -877,7 +1158,12 @@ mod tests {
     fn splits_messages_with_links_and_emotes() {
         let mut m = message(vec![], None);
         m.text = "Mira :a::b: (midu.dev) ya :a:!".into();
-        m.emotes = [5..8, 8..11, 26..29].map(|range| Emote { range, url: "u".into() }).into();
+        m.emotes = [5..8, 8..11, 26..29]
+            .map(|range| Emote {
+                range,
+                url: "u".into(),
+            })
+            .into();
         let text = |t| Piece::Text(t);
         assert_eq!(
             pieces(&m.text, &m.emotes),
@@ -893,13 +1179,21 @@ mod tests {
                 (text("!"), false),
             ]
         );
-        assert_eq!(words(" a  ñu ").map(|r| &" a  ñu "[r]).collect::<Vec<_>>(), ["a", "ñu"]);
+        assert_eq!(
+            words(" a  ñu ").map(|r| &" a  ñu "[r]).collect::<Vec<_>>(),
+            ["a", "ñu"]
+        );
     }
 
     #[test]
     fn alerts_are_mentions_from_the_moderator() {
         let alert = |name: &str, text: &str| {
-            Message { name: name.into(), text: text.into(), ..message(vec![], None) }.is_alert()
+            Message {
+                name: name.into(),
+                text: text.into(),
+                ..message(vec![], None)
+            }
+            .is_alert()
         };
         assert!(alert("pheralb", "@midudev no se te oye"));
         assert!(alert("@Pheralb", "oye, @MiduDev: el micro"));
@@ -915,6 +1209,9 @@ mod tests {
         let owner = name_color(&message(vec![Badge::Owner], None));
         let member = name_color(&message(vec![Badge::Member], None));
         assert_ne!(rgb_of(owner), rgb_of(member));
-        assert_eq!(rgb_of(name_color(&message(vec![], None))), rgb_of(name_color(&message(vec![], None))));
+        assert_eq!(
+            rgb_of(name_color(&message(vec![], None))),
+            rgb_of(name_color(&message(vec![], None)))
+        );
     }
 }

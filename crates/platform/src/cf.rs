@@ -1,9 +1,11 @@
 //! Utilidades de CoreFoundation.
 
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFMutableDictionary, CFNumber, CFRetained, CFString, CFType};
-use objc2_foundation::{NSDictionary, NSString};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
+use objc2_core_foundation::{
+    CFBoolean, CFDictionary, CFMutableDictionary, CFNumber, CFRetained, CFString, CFType,
+};
+use objc2_foundation::{NSDictionary, NSString};
 
 /// Diccionario mutable de claves `CFString`.
 pub type Dict = CFRetained<CFMutableDictionary<CFString, CFType>>;

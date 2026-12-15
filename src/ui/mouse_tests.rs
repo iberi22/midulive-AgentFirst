@@ -44,7 +44,11 @@ fn dragging_in_the_preview_selects_moves_and_resizes(cx: &mut TestAppContext) {
         ..WindowOptions::default()
     };
     let (handle, shell) = cx
-        .update(|cx| gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(config, window, cx))))
+        .update(|cx| {
+            gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| Shell::new(config, window, cx))
+            })
+        })
         .expect("open window");
     let main = shell.read_with(cx, |shell, _| shell.main().clone());
     // Dos frames: el primero registra la geometría del preview.
@@ -55,8 +59,13 @@ fn dragging_in_the_preview_selects_moves_and_resizes(cx: &mut TestAppContext) {
         })
         .unwrap();
     }
-    let rect = shell.read_with(cx, |shell, cx| shell.preview_video_rect(cx)).expect("preview laid out");
-    assert!(f32::from(rect.size.width) > 300., "el preview debe tener tamaño útil: {rect:?}");
+    let rect = shell
+        .read_with(cx, |shell, cx| shell.preview_video_rect(cx))
+        .expect("preview laid out");
+    assert!(
+        f32::from(rect.size.width) > 300.,
+        "el preview debe tener tamaño útil: {rect:?}"
+    );
     let k = canvas.0 as f32 / f32::from(rect.size.width); // px de lienzo por px de pantalla
 
     let mut cx = VisualTestContext::from_window(handle, cx);
@@ -93,7 +102,11 @@ fn dragging_in_the_preview_selects_moves_and_resizes(cx: &mut TestAppContext) {
     main.read_with(&cx, |m, _| {
         let s = m.source(id).unwrap();
         assert!((s.w - (w + 60. * k)).abs() <= 2., "ancho = {}", s.w);
-        assert!((s.w / s.h - 16. / 9.).abs() < 0.01, "proporción = {}", s.w / s.h);
+        assert!(
+            (s.w / s.h - 16. / 9.).abs() < 0.01,
+            "proporción = {}",
+            s.w / s.h
+        );
         assert_eq!((s.x, s.y), (x, y), "la esquina opuesta queda fija");
     });
 
@@ -109,7 +122,11 @@ fn stream_shortcut_starts_and_stops_the_broadcast(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         cx.set_reduce_motion(true);
-        cx.bind_keys([gpui_kit::KeyBinding::new("cmd-shift-s", super::ToggleStream, None)]);
+        cx.bind_keys([gpui_kit::KeyBinding::new(
+            "cmd-shift-s",
+            super::ToggleStream,
+            None,
+        )]);
     });
     let (mut config, _) = config_with_box();
     config.video.width = 640;
@@ -136,14 +153,21 @@ fn stream_shortcut_starts_and_stops_the_broadcast(cx: &mut TestAppContext) {
 
     let mut cx = VisualTestContext::from_window(handle, cx);
     cx.simulate_keystrokes("cmd-shift-s");
-    main.read_with(&cx, |m, _| assert!(m.engine.is_streaming(), "⇧⌘S debe iniciar la transmisión"));
+    main.read_with(&cx, |m, _| {
+        assert!(m.engine.is_streaming(), "⇧⌘S debe iniciar la transmisión")
+    });
     cx.simulate_keystrokes("cmd-shift-s");
-    main.read_with(&cx, |m, _| assert!(!m.engine.is_streaming(), "⇧⌘S de nuevo la detiene"));
+    main.read_with(&cx, |m, _| {
+        assert!(!m.engine.is_streaming(), "⇧⌘S de nuevo la detiene")
+    });
     main.update(&mut cx, |m, _| m.engine.shutdown());
 }
 
 #[gpui_kit::test]
-#[cfg_attr(not(debug_assertions), ignore = "los selectores de depuración sólo existen en debug")]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "los selectores de depuración sólo existen en debug"
+)]
 fn holding_the_stream_button_starts_and_stops_the_broadcast(cx: &mut TestAppContext) {
     use crate::config::{Destination, Platform};
     cx.update(|cx| {
@@ -166,7 +190,11 @@ fn holding_the_stream_button_starts_and_stops_the_broadcast(cx: &mut TestAppCont
         ..WindowOptions::default()
     };
     let (handle, shell) = cx
-        .update(|cx| gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(config, window, cx))))
+        .update(|cx| {
+            gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| Shell::new(config, window, cx))
+            })
+        })
         .expect("open window");
     let main = shell.read_with(cx, |shell, _| shell.main().clone());
     let draw = |cx: &mut TestAppContext| {
@@ -179,8 +207,13 @@ fn holding_the_stream_button_starts_and_stops_the_broadcast(cx: &mut TestAppCont
     draw(cx);
 
     let mut cx = VisualTestContext::from_window(handle, cx);
-    let button = cx.debug_bounds("toggle-stream").expect("el botón «Iniciar transmisión» está en pantalla");
-    assert!(f32::from(button.size.width) > 100. && f32::from(button.size.height) > 24., "{button:?}");
+    let button = cx
+        .debug_bounds("toggle-stream")
+        .expect("el botón «Iniciar transmisión» está en pantalla");
+    assert!(
+        f32::from(button.size.width) > 100. && f32::from(button.size.height) > 24.,
+        "{button:?}"
+    );
     let redraw = |cx: &mut VisualTestContext| {
         cx.update(|window, cx| {
             window.refresh();
@@ -199,18 +232,31 @@ fn holding_the_stream_button_starts_and_stops_the_broadcast(cx: &mut TestAppCont
     // Un clic, o soltar antes de tiempo, no inicia nada.
     cx.simulate_click(button.center(), Modifiers::default());
     hold(&mut cx, button.center(), HOLD_TO_TOGGLE / 2);
-    main.read_with(&cx, |m, _| assert!(!m.engine.is_streaming(), "un clic no basta para emitir"));
+    main.read_with(&cx, |m, _| {
+        assert!(!m.engine.is_streaming(), "un clic no basta para emitir")
+    });
 
     hold(&mut cx, button.center(), HOLD_TO_TOGGLE);
-    main.read_with(&cx, |m, _| assert!(m.engine.is_streaming(), "mantener pulsado inicia la transmisión"));
+    main.read_with(&cx, |m, _| {
+        assert!(
+            m.engine.is_streaming(),
+            "mantener pulsado inicia la transmisión"
+        )
+    });
 
     // El botón pasa a «Detener transmisión» en el mismo sitio: tampoco basta un clic.
     redraw(&mut cx);
-    let button = cx.debug_bounds("toggle-stream").expect("el botón sigue en pantalla");
+    let button = cx
+        .debug_bounds("toggle-stream")
+        .expect("el botón sigue en pantalla");
     cx.simulate_click(button.center(), Modifiers::default());
-    main.read_with(&cx, |m, _| assert!(m.engine.is_streaming(), "un clic no detiene la transmisión"));
+    main.read_with(&cx, |m, _| {
+        assert!(m.engine.is_streaming(), "un clic no detiene la transmisión")
+    });
     hold(&mut cx, button.center(), HOLD_TO_TOGGLE);
-    main.read_with(&cx, |m, _| assert!(!m.engine.is_streaming(), "mantener pulsado la detiene"));
+    main.read_with(&cx, |m, _| {
+        assert!(!m.engine.is_streaming(), "mantener pulsado la detiene")
+    });
     main.update(&mut cx, |m, _| m.engine.shutdown());
 }
 
@@ -218,7 +264,10 @@ fn holding_the_stream_button_starts_and_stops_the_broadcast(cx: &mut TestAppCont
 /// el mezclador cuando cambian los destinos en directo) sigue respondiendo a
 /// los clics: sus zonas activas se trasladan con ella.
 #[gpui_kit::test]
-#[cfg_attr(not(debug_assertions), ignore = "los selectores de depuración sólo existen en debug")]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "los selectores de depuración sólo existen en debug"
+)]
 fn a_reused_dock_column_keeps_its_clicks(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
@@ -236,7 +285,11 @@ fn a_reused_dock_column_keeps_its_clicks(cx: &mut TestAppContext) {
         ..WindowOptions::default()
     };
     let (handle, shell) = cx
-        .update(|cx| gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(config, window, cx))))
+        .update(|cx| {
+            gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| Shell::new(config, window, cx))
+            })
+        })
         .expect("open window");
     let main = shell.read_with(cx, |shell, _| shell.main().clone());
     let mut cx = VisualTestContext::from_window(handle, cx);
@@ -248,27 +301,48 @@ fn a_reused_dock_column_keeps_its_clicks(cx: &mut TestAppContext) {
     };
     draw(&mut cx);
     draw(&mut cx);
-    let button = cx.debug_bounds("mixer-mic-device").expect("selector de micrófono en el mezclador");
+    let button = cx
+        .debug_bounds("mixer-mic-device")
+        .expect("selector de micrófono en el mezclador");
     for _ in 0..3 {
         // Un frame que rehace el panel y otro que lo reutiliza entero.
         let before = shell.read_with(&cx, |shell, cx| shell.dock_panel_renders(cx));
         shell.update(&mut cx, |s, cx| s.notify_dock(cx));
         draw(&mut cx);
         draw(&mut cx);
-        assert_eq!(shell.read_with(&cx, |shell, cx| shell.dock_panel_renders(cx)), before, "las columnas se reutilizan");
+        assert_eq!(
+            shell.read_with(&cx, |shell, cx| shell.dock_panel_renders(cx)),
+            before,
+            "las columnas se reutilizan"
+        );
     }
-    assert_eq!(cx.debug_bounds("mixer-mic-device"), Some(button), "en el mismo sitio");
+    assert_eq!(
+        cx.debug_bounds("mixer-mic-device"),
+        Some(button),
+        "en el mismo sitio"
+    );
     cx.simulate_click(button.center(), Modifiers::default());
     draw(&mut cx);
     draw(&mut cx);
-    let first = point(button.origin.x + px(40.), button.origin.y + button.size.height + px(20.));
+    let first = point(
+        button.origin.x + px(40.),
+        button.origin.y + button.size.height + px(20.),
+    );
     cx.simulate_click(first, Modifiers::default());
-    main.read_with(&cx, |m, _| assert_eq!(m.config.audio.mic_device, None, "el clic llega al menú del mezclador"));
+    main.read_with(&cx, |m, _| {
+        assert_eq!(
+            m.config.audio.mic_device, None,
+            "el clic llega al menú del mezclador"
+        )
+    });
     main.update(&mut cx, |m, _| m.engine.shutdown());
 }
 
 #[gpui_kit::test]
-#[cfg_attr(not(debug_assertions), ignore = "los selectores de depuración sólo existen en debug")]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "los selectores de depuración sólo existen en debug"
+)]
 fn choosing_the_microphone_from_the_mixer(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
@@ -289,7 +363,11 @@ fn choosing_the_microphone_from_the_mixer(cx: &mut TestAppContext) {
         ..WindowOptions::default()
     };
     let (handle, shell) = cx
-        .update(|cx| gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(config, window, cx))))
+        .update(|cx| {
+            gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| Shell::new(config, window, cx))
+            })
+        })
         .expect("open window");
     let main = shell.read_with(cx, |shell, _| shell.main().clone());
     let mut cx = VisualTestContext::from_window(handle, cx);
@@ -301,14 +379,24 @@ fn choosing_the_microphone_from_the_mixer(cx: &mut TestAppContext) {
     };
     draw(&mut cx);
     draw(&mut cx);
-    let button = cx.debug_bounds("mixer-mic-device").expect("selector de micrófono en el mezclador");
+    let button = cx
+        .debug_bounds("mixer-mic-device")
+        .expect("selector de micrófono en el mezclador");
     cx.simulate_click(button.center(), Modifiers::default());
     draw(&mut cx);
     draw(&mut cx);
     // La primera opción del menú (justo debajo del botón) es siempre «Predeterminado del sistema».
-    let first = point(button.origin.x + px(40.), button.origin.y + button.size.height + px(20.));
+    let first = point(
+        button.origin.x + px(40.),
+        button.origin.y + button.size.height + px(20.),
+    );
     cx.simulate_click(first, Modifiers::default());
-    main.read_with(&cx, |m, _| assert_eq!(m.config.audio.mic_device, None, "el clic elige el predeterminado"));
+    main.read_with(&cx, |m, _| {
+        assert_eq!(
+            m.config.audio.mic_device, None,
+            "el clic elige el predeterminado"
+        )
+    });
     main.update(&mut cx, |m, _| m.engine.shutdown());
 }
 
@@ -327,7 +415,11 @@ fn dragging_the_dock_edge_changes_its_height(cx: &mut TestAppContext) {
         ..WindowOptions::default()
     };
     let (handle, shell) = cx
-        .update(|cx| gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(config, window, cx))))
+        .update(|cx| {
+            gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| Shell::new(config, window, cx))
+            })
+        })
         .expect("open window");
     let main = shell.read_with(cx, |shell, _| shell.main().clone());
     let mut cx = VisualTestContext::from_window(handle, cx);
@@ -366,10 +458,32 @@ fn dragging_the_dock_edge_changes_its_height(cx: &mut TestAppContext) {
 
     // Doble clic: altura por defecto.
     let edge = point(px(600.), px(140. + 40.));
-    cx.simulate_event(gpui_kit::MouseDownEvent { position: edge, button: MouseButton::Left, modifiers: none, click_count: 1, first_mouse: false });
-    cx.simulate_event(gpui_kit::MouseUpEvent { position: edge, button: MouseButton::Left, modifiers: none, click_count: 1 });
-    cx.simulate_event(gpui_kit::MouseDownEvent { position: edge, button: MouseButton::Left, modifiers: none, click_count: 2, first_mouse: false });
-    cx.simulate_event(gpui_kit::MouseUpEvent { position: edge, button: MouseButton::Left, modifiers: none, click_count: 2 });
+    cx.simulate_event(gpui_kit::MouseDownEvent {
+        position: edge,
+        button: MouseButton::Left,
+        modifiers: none,
+        click_count: 1,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui_kit::MouseUpEvent {
+        position: edge,
+        button: MouseButton::Left,
+        modifiers: none,
+        click_count: 1,
+    });
+    cx.simulate_event(gpui_kit::MouseDownEvent {
+        position: edge,
+        button: MouseButton::Left,
+        modifiers: none,
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui_kit::MouseUpEvent {
+        position: edge,
+        button: MouseButton::Left,
+        modifiers: none,
+        click_count: 2,
+    });
     assert_eq!(height(&mut cx), 0.);
     main.update(&mut cx, |m, _| m.engine.shutdown());
 }
@@ -392,7 +506,11 @@ fn clicking_a_canvas_in_the_preview_edits_it(cx: &mut TestAppContext) {
         ..WindowOptions::default()
     };
     let (handle, shell) = cx
-        .update(|cx| gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(config, window, cx))))
+        .update(|cx| {
+            gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| Shell::new(config, window, cx))
+            })
+        })
         .expect("open window");
     let main = shell.read_with(cx, |shell, _| shell.main().clone());
     for _ in 0..2 {
@@ -402,12 +520,21 @@ fn clicking_a_canvas_in_the_preview_edits_it(cx: &mut TestAppContext) {
         })
         .unwrap();
     }
-    let rect = |canvas| shell.read_with(cx, |shell, cx| shell.preview_canvas_rect(canvas, cx)).expect("lienzo visible");
+    let rect = |canvas| {
+        shell
+            .read_with(cx, |shell, cx| shell.preview_canvas_rect(canvas, cx))
+            .expect("lienzo visible")
+    };
     let (horizontal, vertical) = (rect(Canvas::Main), rect(Canvas::Vertical));
     assert_eq!(horizontal.size.height, vertical.size.height, "misma altura");
-    assert!(horizontal.right() < vertical.left(), "uno al lado del otro: {horizontal:?} {vertical:?}");
+    assert!(
+        horizontal.right() < vertical.left(),
+        "uno al lado del otro: {horizontal:?} {vertical:?}"
+    );
     let aspect = |r: Bounds<Pixels>| f32::from(r.size.width) / f32::from(r.size.height);
-    assert!((aspect(horizontal) - 16. / 9.).abs() < 0.01 && (aspect(vertical) - 9. / 16.).abs() < 0.01);
+    assert!(
+        (aspect(horizontal) - 16. / 9.).abs() < 0.01 && (aspect(vertical) - 9. / 16.).abs() < 0.01
+    );
 
     let mut cx = VisualTestContext::from_window(handle, cx);
     cx.simulate_click(vertical.center(), Modifiers::default());

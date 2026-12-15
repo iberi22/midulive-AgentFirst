@@ -3,8 +3,8 @@
 use objc2_app_kit::NSBitmapImageRep;
 use objc2_core_foundation::{CFRetained, CFString, CGRect};
 use objc2_core_graphics::{
-    CGBitmapContextCreate, CGBitmapContextGetBytesPerRow, CGBitmapContextGetData, CGColorSpace, CGContext, CGImage, CGPath,
-    kCGColorSpaceExtendedLinearSRGB, kCGColorSpaceSRGB,
+    CGBitmapContextCreate, CGBitmapContextGetBytesPerRow, CGBitmapContextGetData, CGColorSpace,
+    CGContext, CGImage, CGPath, kCGColorSpaceExtendedLinearSRGB, kCGColorSpaceSRGB,
 };
 use objc2_foundation::NSData;
 use std::ffi::c_void;
@@ -25,7 +25,9 @@ static SRGB: LazyLock<CachedSpace> = LazyLock::new(|| {
 
 static LINEAR_SRGB: LazyLock<CachedSpace> = LazyLock::new(|| {
     // SAFETY: constante inmutable del framework.
-    CachedSpace(CGColorSpace::with_name(Some(unsafe { kCGColorSpaceExtendedLinearSRGB })))
+    CachedSpace(CGColorSpace::with_name(Some(unsafe {
+        kCGColorSpaceExtendedLinearSRGB
+    })))
 });
 
 /// Espacio de color sRGB.
@@ -49,7 +51,15 @@ pub fn bitmap_context(
     // SAFETY: con datos nulos y paso 0, CoreGraphics reserva y gestiona la
     // memoria del contexto; los parámetros no válidos devuelven nulo.
     unsafe {
-        CGBitmapContextCreate(std::ptr::null_mut(), width, height, bits_per_component, 0, Some(color_space), bitmap_info)
+        CGBitmapContextCreate(
+            std::ptr::null_mut(),
+            width,
+            height,
+            bits_per_component,
+            0,
+            Some(color_space),
+            bitmap_info,
+        )
     }
 }
 
@@ -70,7 +80,10 @@ impl Bitmap {
         let ctx = bitmap_context(width, height, 8, &*srgb()?, 2 | (2 << 12))?;
         paint(&ctx);
         CGContext::flush(Some(&ctx));
-        let (base, stride) = (CGBitmapContextGetData(Some(&ctx)).cast::<u8>(), CGBitmapContextGetBytesPerRow(Some(&ctx)));
+        let (base, stride) = (
+            CGBitmapContextGetData(Some(&ctx)).cast::<u8>(),
+            CGBitmapContextGetBytesPerRow(Some(&ctx)),
+        );
         let row = width * 4;
         if base.is_null() || stride < row {
             return None;
@@ -79,9 +92,15 @@ impl Bitmap {
         for y in 0..height {
             // SAFETY: CoreGraphics reserva `stride` × alto bytes para el contexto, que
             // sigue vivo y en el que ya no dibuja nadie.
-            data.extend_from_slice(unsafe { std::slice::from_raw_parts(base.add(y * stride), row) });
+            data.extend_from_slice(unsafe {
+                std::slice::from_raw_parts(base.add(y * stride), row)
+            });
         }
-        Some(Self { width, height, data })
+        Some(Self {
+            width,
+            height,
+            data,
+        })
     }
 
     pub fn width(&self) -> usize {
@@ -100,7 +119,11 @@ impl Bitmap {
 
 /// Imagen a partir de los bytes de un archivo (PNG, JPEG, WebP, GIF…).
 pub fn decode_image(bytes: &[u8]) -> Option<CFRetained<CGImage>> {
-    objc2::rc::autoreleasepool(|_| NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(bytes))?.CGImage().map(Into::into))
+    objc2::rc::autoreleasepool(|_| {
+        NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(bytes))?
+            .CGImage()
+            .map(Into::into)
+    })
 }
 
 /// Rectángulo con las esquinas redondeadas (el radio se limita a media caja).
@@ -124,7 +147,11 @@ pub fn rounded_rect(rect: CGRect, radius: f64) -> CFRetained<CGPath> {
         )
     };
     let max = (rect.size.width.min(rect.size.height) / 2.0).max(0.0);
-    let radius = if radius.is_finite() { radius.clamp(0.0, max) } else { 0.0 };
+    let radius = if radius.is_finite() {
+        radius.clamp(0.0, max)
+    } else {
+        0.0
+    };
     // SAFETY: rectángulo normalizado y finito, radio dentro de lo que admite
     // CoreGraphics y sin transformación (puntero nulo permitido).
     unsafe { CGPath::with_rounded_rect(rect, radius, radius, std::ptr::null()) }
@@ -168,6 +195,8 @@ pub fn display_uuid(id: u32) -> String {
         }
         let text = CFUUIDCreateString(std::ptr::null(), uuid);
         CFRelease(uuid);
-        NonNull::new(text).map(|p| CFRetained::from_raw(p).to_string()).unwrap_or_default()
+        NonNull::new(text)
+            .map(|p| CFRetained::from_raw(p).to_string())
+            .unwrap_or_default()
     }
 }
