@@ -1047,6 +1047,91 @@ mod tests {
         }
     }
 
+    /// TEMP diagnostic (diag.yml): enumeration/activation from this thread
+    /// vs a fresh worker thread, like the engine's encode thread.
+    #[test]
+    fn diag_encoder_enum() {
+        startup().unwrap();
+        for hardware in [true, false] {
+            let found = enumerate(
+                MFT_CATEGORY_VIDEO_ENCODER,
+                enum_flags(hardware),
+                &type_info(MFMediaType_Video, MFVideoFormat_NV12),
+                &type_info(MFMediaType_Video, MFVideoFormat_H264),
+                None,
+            );
+            match &found {
+                Ok(list) => eprintln!("DIAG enum hardware={hardware}: {} candidates", list.len()),
+                Err(e) => eprintln!("DIAG enum hardware={hardware}: ERR {:#x}", e.code().0),
+            }
+            if let Ok(list) = &found {
+                for (i, act) in list.iter().enumerate() {
+                    let friendly = act.GetString(&MFT_FRIENDLY_NAME).unwrap_or_default();
+                    let activated = unsafe { act.ActivateObject::<IMFTransform>() };
+                    match activated {
+                        Ok(_) => eprintln!("DIAG  cand[{i}] '{friendly}': activate OK"),
+                        Err(e) => eprintln!("DIAG  cand[{i}] '{friendly}': activate ERR {:#x}", e.code().0),
+                    }
+                }
+            }
+        }
+        let direct = find_transform(
+            MFT_CATEGORY_VIDEO_ENCODER,
+            MFMediaType_Video,
+            MFVideoFormat_NV12,
+            MFVideoFormat_H264,
+            false,
+            None,
+        );
+        eprintln!(
+            "DIAG find_transform SW on test thread: {}",
+            match &direct {
+                Ok(_) => "OK".to_string(),
+                Err(e) => format!("ERR {:#x}", e.code().0),
+            }
+        );
+        let worker = std::thread::Builder::new()
+            .name("diag-worker".into())
+            .spawn(|| {
+                let sw = find_transform(
+                    MFT_CATEGORY_VIDEO_ENCODER,
+                    MFMediaType_Video,
+                    MFVideoFormat_NV12,
+                    MFVideoFormat_H264,
+                    false,
+                    None,
+                );
+                let sw_msg = match &sw {
+                    Ok(_) => "OK".to_string(),
+                    Err(e) => format!("ERR {:#x}", e.code().0),
+                };
+                let settings = VideoSettings {
+                    hevc: false,
+                    hardware: true,
+                    width: 1920,
+                    height: 1080,
+                    fps: 30,
+                    bitrate_bps: 2_500_000,
+                    gop: 90,
+                    profile: 100,
+                    cbr: true,
+                    quality: None,
+                    low_latency: true,
+                };
+                let gpu = VideoEncoder::with_gpu(&settings, crate::d3d::shared());
+                let gpu_msg = match &gpu {
+                    Ok(enc) => format!("OK hardware={} gpu_input={}", enc.hardware(), enc.gpu_input()),
+                    Err(e) => format!("ERR {:#x}", e.code().0),
+                };
+                format!("worker find_transform SW: {sw_msg}; worker with_gpu HW: {gpu_msg}")
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        eprintln!("DIAG {worker}");
+        panic!("diag done");
+    }
+
     /// Encodes ten frames; `None` when this machine has no such encoder.
     fn encode_ten(hevc: bool, hardware: bool) -> Option<(bool, Vec<Encoded>)> {
         let mut encoder = match VideoEncoder::new(&settings(hevc, hardware)) {
