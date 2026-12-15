@@ -909,7 +909,7 @@ fn apply_stream_key(m: &mut MainView, key: String, enable: bool) -> bool {
 
 pub fn settings_block(twitch: &Entity<Twitch>, main: &Entity<MainView>, cx: &App) -> AnyElement {
     let t = twitch.read(cx);
-<    let theme = cx.theme();
+    let theme = cx.theme();
     let muted = theme.muted_foreground;
     if twitch::client_id(&main.read(cx).config.twitch_client).is_none() {
         return div()

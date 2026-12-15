@@ -401,7 +401,7 @@ fn save_png(frame: Option<crate::engine::sys::PixelBuffer>, path: &str) {
         eprintln!("sin frame para {path}");
         return;
     };
-<    #[cfg(windows)]
+    #[cfg(windows)]
     {
         let written = crate::engine::compositor::to_bgra(&frame)
             .ok_or_else(|| "no se pudo leer el frame".to_string())
