@@ -974,6 +974,26 @@ mod tests {
 
     #[test]
     fn hevc_sends_an_hvcc_header_then_a_keyframe() {
+        // Sin encoder HEVC real, la creación cae a H.264 (fallback de producto)
+        // y este test no puede verificar el header hvcC: se salta con aviso.
+        let hevc_available = mf::VideoEncoder::new(&mf::VideoSettings {
+            hevc: true,
+            hardware: true,
+            width: 320,
+            height: 180,
+            fps: 30,
+            bitrate_bps: 800_000,
+            gop: 30,
+            profile: 1,
+            cbr: true,
+            quality: None,
+            low_latency: true,
+        })
+        .is_ok();
+        if !hevc_available {
+            eprintln!("skipped: no HEVC encoder on this machine");
+            return;
+        }
         let Some((_, packets)) = encode_ten(EncoderKind::HevcHardware) else {
             return; // Neither a hardware HEVC encoder nor the HEVC extension.
         };

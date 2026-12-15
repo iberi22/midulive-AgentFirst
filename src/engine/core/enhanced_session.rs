@@ -757,6 +757,26 @@ pub(super) mod tests {
                 eprintln!("skipped: no Media Foundation encoder on this machine");
                 return;
             }
+            // La tercera pista es HEVC (1080×1920): sin encoder HEVC en esta
+            // máquina el fallback a H.264 cambiaría el códec esperado.
+            let hevc_ok = platform::mf::VideoEncoder::new(&platform::mf::VideoSettings {
+                hevc: true,
+                hardware: true,
+                width: 320,
+                height: 180,
+                fps: 30,
+                bitrate_bps: 800_000,
+                gop: 30,
+                profile: 1,
+                cbr: true,
+                quality: None,
+                low_latency: true,
+            })
+            .is_ok();
+            if !hevc_ok {
+                eprintln!("skipped: no HEVC encoder on this machine");
+                return;
+            }
         }
         let config = stream_config();
         let (engine, _preview) = Engine::new(&config);
