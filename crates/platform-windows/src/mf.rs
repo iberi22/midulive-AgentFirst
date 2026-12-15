@@ -92,7 +92,7 @@ fn enumerate(
     let mut list: *mut Option<IMFActivate> = std::ptr::null_mut();
     let mut count = 0u32;
     // SAFETY: valid pointers; on success we own `count` activation objects.
-    unsafe {
+    let enumerated = unsafe {
         MFTEnum2(
             category,
             flags,
@@ -102,7 +102,14 @@ fn enumerate(
             &mut list,
             &mut count,
         )
-    }?;
+    };
+    match enumerated {
+        Ok(()) => {}
+        // No transform in this category on this machine: an empty list, not an error
+        // (callers fall back to the software encoder or skip probe-gated tests).
+        Err(e) if e.code() == MF_E_NOT_FOUND => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    }
     let mut found = Vec::new();
     if !list.is_null() {
         // SAFETY: MFTEnum2 returned an array of `count` entries.
@@ -1065,7 +1072,10 @@ mod tests {
 
     #[test]
     fn h264_first_frame_is_an_annex_b_keyframe() {
-        let (hardware, out) = encode_ten(false, false).expect("software H.264 ships with Windows");
+        let Some((hardware, out)) = encode_ten(false, false) else {
+            eprintln!("skipped: no software H.264 encoder on this machine");
+            return;
+        };
         assert!(!hardware);
         assert_keyframe_first(&out);
     }

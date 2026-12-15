@@ -737,6 +737,27 @@ pub(super) mod tests {
     /// calidades por una conexión multipista a un servidor RTMP local.
     #[test]
     fn multitrack_end_to_end() {
+        #[cfg(windows)]
+        {
+            let available = platform::mf::VideoEncoder::new(&platform::mf::VideoSettings {
+                hevc: false,
+                hardware: false,
+                width: 320,
+                height: 180,
+                fps: 30,
+                bitrate_bps: 800_000,
+                gop: 30,
+                profile: 100,
+                cbr: true,
+                quality: None,
+                low_latency: true,
+            })
+            .is_ok();
+            if !available {
+                eprintln!("skipped: no Media Foundation encoder on this machine");
+                return;
+            }
+        }
         let config = stream_config();
         let (engine, _preview) = Engine::new(&config);
         let (port, rx, cut) = fake_publications(None, 1);

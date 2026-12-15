@@ -15,6 +15,26 @@ fn test_config() -> Config {
     test_support::test_config("ui-test")
 }
 
+/// En Windows sin encoder de Media Foundation (p. ej. runners de CI sin GPU),
+/// los tests que emiten/ graban no pueden correr: se saltan con aviso visible.
+#[cfg(windows)]
+fn encoder_available() -> bool {
+    platform::mf::VideoEncoder::new(&platform::mf::VideoSettings {
+        hevc: false,
+        hardware: false,
+        width: 320,
+        height: 180,
+        fps: 30,
+        bitrate_bps: 800_000,
+        gop: 30,
+        profile: 100,
+        cbr: true,
+        quality: None,
+        low_latency: true,
+    })
+    .is_ok()
+}
+
 pub(super) fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<MainView>) {
     let (handle, shell) = open_shell(cx, test_config());
     let main = shell.read_with(cx, |shell, _| shell.main().clone());
@@ -31,6 +51,11 @@ fn open_shell(cx: &mut TestAppContext, config: Config) -> (AnyWindowHandle, Enti
 
 #[gpui_kit::test]
 fn quit_can_be_cancelled_during_a_stream_and_recording(cx: &mut TestAppContext) {
+    #[cfg(windows)]
+    if !encoder_available() {
+        eprintln!("skipped: no Media Foundation encoder on this machine");
+        return;
+    }
     let mut config = test_config();
     config.output.record_dir = Config::path()
         .parent()
@@ -852,6 +877,11 @@ fn gpu_panel_explains_and_fixes(cx: &mut TestAppContext) {
     ignore = "los selectores de depuración sólo existen en debug"
 )]
 fn status_bar_fps_menu_changes_the_frame_rate(cx: &mut TestAppContext) {
+    #[cfg(windows)]
+    if !encoder_available() {
+        eprintln!("skipped: no Media Foundation encoder on this machine");
+        return;
+    }
     let mut config = test_config();
     config.output.record_dir = Config::path()
         .parent()
@@ -923,6 +953,11 @@ fn resync_button_realigns_a_running_broadcast_twice(cx: &mut TestAppContext) {
     use crate::config::Destination;
     use std::time::{Duration, Instant};
 
+    #[cfg(windows)]
+    if !encoder_available() {
+        eprintln!("skipped: no Media Foundation encoder on this machine");
+        return;
+    }
     let (port, received) = crate::engine::core::fake_server();
     let mut config = test_config();
     config.output.record_dir = Config::path()

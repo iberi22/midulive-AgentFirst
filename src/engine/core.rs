@@ -2745,6 +2745,27 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
 #[test]
 fn recording_quality_uses_dedicated_high_bitrate_encoder_and_releases_cleanly() {
     use crate::config::{RecordCodec, RecordQuality};
+    #[cfg(windows)]
+    {
+        let available = platform::mf::VideoEncoder::new(&platform::mf::VideoSettings {
+            hevc: false,
+            hardware: false,
+            width: 320,
+            height: 180,
+            fps: 30,
+            bitrate_bps: 800_000,
+            gop: 30,
+            profile: 100,
+            cbr: true,
+            quality: None,
+            low_latency: true,
+        })
+        .is_ok();
+        if !available {
+            eprintln!("skipped: no Media Foundation encoder on this machine");
+            return;
+        }
+    }
     let files = tempfile::tempdir().unwrap();
     for (codec, expected_kind) in [
         (RecordCodec::Hevc, EncoderKind::HevcHardware),
