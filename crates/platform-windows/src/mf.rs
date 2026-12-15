@@ -121,6 +121,17 @@ fn enumerate(
     Ok(found)
 }
 
+/// COM must be initialized on the calling thread before activating MFTs:
+/// encoder workers are plain threads (the test harness and GPUI threads
+/// already have COM, fresh engine threads do not, and activation fails there).
+fn ensure_com() {
+    // SAFETY: CoInitializeEx is thread-local; a changed-mode/already-init
+    // result is fine to ignore — the apartment is usable either way.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+}
+
 /// First transform that converts `input` into `output`: a hardware one
 /// (unlocked for asynchronous use) when `hardware`, else a synchronous one.
 /// A hardware one on `adapter` is tried first, so on a PC with two GPUs the
@@ -133,6 +144,7 @@ fn find_transform(
     hardware: bool,
     adapter: Option<u64>,
 ) -> Result<IMFTransform, Error> {
+    ensure_com();
     let (input, output) = (type_info(major, input), type_info(major, output));
     let flags = enum_flags(hardware);
     let mut candidates = match adapter.filter(|_| hardware) {
