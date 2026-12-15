@@ -230,11 +230,31 @@ impl VideoEncoder {
         let worker = std::thread::Builder::new()
             .name("midulive-mf-encode".into())
             .spawn(move || {
+                let mut settings = settings;
                 let mut encoder =
                     match mf::VideoEncoder::with_gpu(&settings, platform::d3d::shared()) {
                         Ok(encoder) => {
                             let _ = ready_tx.send(Ok(encoder.hardware()));
                             encoder
+                        }
+                        // Windows sin encoder HEVC (sin GPU HEVC ni la extensión
+                        // de HEVC por software, que no viene de serie): grabar en
+                        // H.264 en vez de no poder grabar. En macOS VideoToolbox
+                        // siempre trae HEVC, por eso upstream no lo necesitaba.
+                        Err(e) if settings.hevc => {
+                            log::warn!("Sin encoder HEVC ({e}), se graba en H.264");
+                            settings.hevc = false;
+                            settings.profile = 100;
+                            match mf::VideoEncoder::with_gpu(&settings, platform::d3d::shared()) {
+                                Ok(encoder) => {
+                                    let _ = ready_tx.send(Ok(encoder.hardware()));
+                                    encoder
+                                }
+                                Err(e) => {
+                                    let _ = ready_tx.send(Err(e.to_string()));
+                                    return;
+                                }
+                            }
                         }
                         Err(e) => {
                             let _ = ready_tx.send(Err(e.to_string()));

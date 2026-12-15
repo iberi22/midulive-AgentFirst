@@ -1047,10 +1047,11 @@ mod tests {
         }
     }
 
-    /// TEMP diagnostic (diag.yml): enumeration/activation from this thread
-    /// vs a fresh worker thread, like the engine's encode thread.
+    /// Probe: enumeration/activation from this thread vs a fresh worker
+    /// thread, like the engine's encode thread. Must not error on machines
+    /// without hardware transforms (empty enumeration is a valid result).
     #[test]
-    fn diag_encoder_enum() {
+    fn encoder_enumeration_probe() {
         startup().unwrap();
         for hardware in [true, false] {
             let found = enumerate(
@@ -1128,7 +1129,6 @@ mod tests {
             .join()
             .unwrap();
         eprintln!("DIAG {worker}");
-        panic!("diag done");
     }
 
     /// Encodes ten frames; `None` when this machine has no such encoder.

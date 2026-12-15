@@ -2771,6 +2771,29 @@ fn recording_quality_uses_dedicated_high_bitrate_encoder_and_releases_cleanly() 
         (RecordCodec::Hevc, EncoderKind::HevcHardware),
         (RecordCodec::H264, EncoderKind::H264Hardware),
     ] {
+        // Sin encoder HEVC en esta máquina (típico en runners sin GPU) se salta
+        // solo el caso HEVC; el de H.264 sí debe correr.
+        #[cfg(windows)]
+        if matches!(codec, RecordCodec::Hevc) {
+            let hevc_ok = platform::mf::VideoEncoder::new(&platform::mf::VideoSettings {
+                hevc: true,
+                hardware: true,
+                width: 320,
+                height: 180,
+                fps: 30,
+                bitrate_bps: 800_000,
+                gop: 30,
+                profile: 1,
+                cbr: true,
+                quality: None,
+                low_latency: true,
+            })
+            .is_ok();
+            if !hevc_ok {
+                eprintln!("skipped: no HEVC encoder on this machine");
+                continue;
+            }
+        }
         let mut cfg = Config::default();
         cfg.audio.mic_enabled = false;
         cfg.audio.system_enabled = false;
