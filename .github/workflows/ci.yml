@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "agent/**", "feat/**", "fix/**"]
+    paths-ignore: ["docs/**", "web/**", "**/*.md"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: "Ejecutar también la regresión macOS (tests)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "ci-${{ github.ref }}"
+  cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows-fmt:
+    name: windows (fmt)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Formato
+        run: cargo fmt --all --check
+
+  macos-regression:
+    name: macos (regresión, tests)
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.ref == 'refs/heads/main' ||
+      inputs.macos == true
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-test
+      - name: Tests
+        run: cargo test --workspace --locked

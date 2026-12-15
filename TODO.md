@@ -1,0 +1,119 @@
+# TODO — Midulive AgentFirst: Windows + OBS + Agentic 100%
+
+> Proyecto: fork `iberi22/midulive-AgentFirst` de `midudev/midulive` (Rust, streaming multidestino).
+> **Paradigma de este proyecto: cero builds de Cargo en esta máquina.** Todo compila/testea en GitHub Actions (`windows-latest` / `macos-latest`) y los artefactos se descargan con `gh run download`.
+> Análisis previo: 6 subagentes Ember 1.1 en paralelo (puertos Windows, importador OBS, superficie agéntica, CI, upstream, tests). Este TODO los sintetiza.
+
+## Estado de partida (verificado 2026-12-15)
+
+- [x] Fork clonado en `C:\Users\belal\repos\midulive-AgentFirst` (`origin/main` = `36a3769`)
+- [x] Upstream real: `midudev/midulive` — nuestro `main` va **62 commits detrás** (`upstream/main` = `577a8e7`)
+- [x] App macOS-only por diseño: sin ffmpeg (RTMP/FLV/MP4 propios), captura ScreenCaptureKit, encode VideoToolbox, todo el `unsafe` en `crates/platform` sin `cfg(target_os)`; `build.rs` pasa flag Mach-O al linker → **no compila en Windows tal cual**
+- [x] Importador OBS ya existe y está testeado (`src/obs_import.rs`, CLI `--import-obs [--dry-run] [--force]`, nunca imprime claves) pero es macOS-céntrico
+- [x] Sin superficie agéntica: no hay `--help`/`--version`/CLI parser/MCP; un argumento desconocido abre la GUI
+- [x] Único workflow: `release.yml` macOS arm64 (dispara solo con commit `chore(release):`)
+
+## Estrategia de puerto Windows (decisión)
+
+No reescribir el port. Existen dos ports completos de terceros (issue upstream #1):
+
+- [ ] **Base: `ElegantCatterpillar/midulive@feat/windows`** (`fba2fa9`, 67 ficheros, +16.6k líneas): crate `platform-windows` completo (WGC, D3D11, MF NVENC/AMF/QSV, WASAPI, WebView2, ONNX), 72 commits atómicos, declara 312 tests OK en Win11/NVIDIA. **Sin CI propio** → la primera verificación real será nuestro pipeline.
+- [ ] **Referencia: `jonathanmanchego/midulive@windows-port`** (`c2d4ad9`, base = nuestro HEAD): trae `ci.yml`, Inno Setup y `docs/WINDOWS.md`, pero en squash de 77 ficheros y su CI falló por el workflow.
+- [ ] Descartado como vía principal: ffmpeg sidecar (la arquitectura codifica in-process: fan-out RTMP, recorder y Enhanced Broadcasting dependen de ello). ffmpeg solo como receptor RTMP de tests nocturnos.
+- [ ] Legal/marca antes de distribuir builds (ver `NOTICE.md`/`TRADEMARKS.md`): nombre e icono propios, crédito «Based on Midulive by midudev», regenerar `THIRD_PARTY_LICENSES.md`, OAuth Twitch/YouTube propios (secretos de Actions, nunca en repo).
+
+## Fase 0 — CI remota mínima (hoy, sin tocar Rust)
+
+- [x] `.github/workflows/ci.yml`: job `windows (fmt)` en cada push a `agent/**` (rápido, sin compilar deps) + job `macos (regresión, tests)` solo en PR/`main`/dispatch manual; caché Swatinem; `paths-ignore` docs/web/md; concurrencia con cancelación en ramas
+- [x] `scripts/package-windows.ps1` (dev/release → zip + sha256) listo para Fase 1
+- [x] `.gitignore`: `service.json`, `*.pre-obs-*.json`, `obs-report.json` (nada de secretos versionados)
+- [ ] Fijar default de `gh` al fork: `gh repo set-default iberi22/midulive-AgentFirst` (trampa conocida: `gh` sin `-R` resolvía al upstream)
+- [ ] Secretos del fork (solo si se quiere login Twitch/YT en builds): `gh secret set MIDULIVE_TWITCH_CLIENT_ID -R iberi22/midulive-AgentFirst` (+ YouTube opcionales). **Jamás** stream keys en el repo ni en logs.
+- [ ] Aceptación: primer run verde de la rama `agent/windows-agentic` + enlace al run
+
+## Fase 1 — Adoptar el port Windows y compilarlo en Actions
+
+- [ ] Rama `agent/windows-port` desde `elegant/feat/windows`; rebase sobre `upstream/main` (`577a8e7`) resolviendo conflictos de los refactors recientes de UI/engine; todo Windows tras `cfg(windows)`, comportamiento macOS intacto
+- [ ] Habilitar en `ci.yml` el job Windows completo y renombrar el check a `windows (fmt+clippy+test+build)`: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets --locked -- -D warnings` → `cargo test --workspace --locked` → `cargo build --locked` (perfil dev) → `package-windows.ps1 -Dev` → artefacto `midulive-windows-x64-<sha>` (retención 7 días)
+- [ ] `rust-toolchain.toml` fijando canal estable actual con `rustfmt`+`clippy` (edition 2024 ≥ 1.85)
+- [ ] Aceptación: CI Windows verde en `windows-2025` (primera compilación real del port) + regresión macOS verde; artefacto `.zip` descargable con `gh run download`
+- [ ] Riesgos abiertos a vigilar en CI: tests GPUI headless en runner Windows, límite de sesiones NVENC consumer (multitrack), HEVC según extensiones del SO (fallback H.264 con aviso), SmartScreen por falta de firma (futuro: Azure Trusted Signing)
+
+## Fase 2 — Importador OBS → Midulive en Windows
+
+El parser actual es portable; hay que cerrarlo para OBS Windows. Orden:
+
+- [ ] Selección explícita: `--profile <nombre>`, `--scene-collection <nombre>`, `--scene <nombre>`, alias `import-obs`; layouts: vivo (`%APPDATA%\obs-studio\basic\...`), exportado (`swal-obs-config\profiles\<Name>\` + escenas sueltas), ruta directa a perfil/fichero
+- [ ] Nuevos flags seguros: `--no-secrets` (destinos sin clave y deshabilitados), `--report <ruta.json>` redactado (`key_present`+longitud, nunca valores), `--out-config <ruta>` para pruebas; **nunca** flag `--key`
+- [ ] Ids de fuente Windows: `monitor_capture`→Display (uuid = device path `\?\DISPLAY#…`), `window_capture`/`game_capture` (parseo `window` por la derecha → título/clase/exe; añadir `app`/`class` a `SourceKind::Window` con serde default), `dshow_input`→Camera, `wasapi_input_capture`→mic, `wasapi_output_capture`→audio sistema, `text_gdiplus`→Text
+- [ ] Encoders: `amd`/`h264_texture_amf`/`ffmpeg_nvenc`/`ffmpeg_vaapi_tex`→H264Hardware, AV1→nota+fallback; perfil numérico 100/77/66; fallback bitrate Advanced→Simple; leer `bwtest`; etiquetas de encoder genéricas (sin «Apple VT»)
+- [ ] Grupos OBS: indexar `groups[]` y **aplanar** al importar (hoy se pierden en silencio; en «SWAL Windows» hay 3, ej. «camara y marco») con nota en el informe
+- [ ] Lienzo vertical Aitum/`vertical-canvas` → `Config.vertical` + destinos con `canvas=Vertical`; importar transición de colección (Cut/Fade/FadeToBlack ES/EN)
+- [ ] Higiene de secretos: ignorar siempre secciones `[Twitch]/[YouTube]/[Auth]` con tokens OAuth de `basic.ini` (sin loguear valores); backup `.pre-obs-*` con permisos restringidos; ACL solo-propietario en Windows (sustituir `0600` Unix)
+- [ ] Fixtures `tests/fixtures/obs/{minimal,full-multistream,advanced,broken,windows}` anonimizados (claves falsas tipo `live_FAKE_REPLACEMENT_ME_000000`) + test de no-filtración (stdout/reporte/notes jamás contienen la clave fake)
+- [ ] Aceptación en esta máquina (binario de Actions, sin compilar aquí): `midulive import-obs --profile kick --scene-collection "SWAL Windows" --dry-run` → informe 1920×1080@60, encoder «amd»→hardware, destinos Kick (`/app` completado) + YouTube Aitum, grupo aplanado con nota, cero claves en salida. Nota: hoy el perfil activo es `kick` con colección «SWAL NixOS»; la buena es «SWAL Windows»
+- [ ] Fase C (tras port de captura): enumeración Windows real con los mismos ids que usa OBS (`EnumDisplayMonitors`, Media Foundation/DirectShow) para que las fuentes importadas resuelvan sin re-elegir
+
+## Fase 3 — Agentic 100% (un solo dueño, tres adaptadores finos)
+
+Principio: **un solo proceso dueño del Engine** (GUI abierta o daemon). CLI y MCP nunca instancian un motor propio.
+
+- [ ] Contrato primero: `docs/AGENT.md` (protocolo v1, métodos, errores tipados, redacción, exit codes 0/1/2/3/4/5/6/124) — sin código
+- [ ] `src/agent/service.rs` (`AgentService`): envuelve `Engine`+`Config` sin GPUI ni prompts; `preflight` reutiliza `preflight_problems`; confirmaciones de UI → flags (`confirm_preflight`) o errores tipados; cada mutación pasa por `normalize()`+`save_seq`
+- [ ] Transporte: socket local JSON-RPC NDJSON (UDS en macOS, named pipe en Windows), fichero `agent.lock` con PID (single-owner; el daemon nunca auto-emite; si la GUI corre, el agente habla con ella)
+- [ ] `status.json` espejo redactado (≤1 escritura/s, 0600): streaming/recording, escena activa, destinos con estado/kbps, rutas — **nunca** claves ni tokens (solo `key_configured: bool`); también frotar `server+key` de cualquier mensaje de error
+- [ ] CLI agéntica `--json` (parseo manual estilo casa, sin clap): `--help`/`--version` reales (early-exit antes de GUI), `status`, `daemon start|stop|status`, `stream start|stop|resync [--wait]`, `record start|stop`, `scene list|set`, `destinations list|enable|disable`, `audio set`, `devices list`, `snapshot`, `logs tail`, `import-obs --json`, `agent call` (escape hatch). Idempotencia: repetir `stream start` ya emitiendo → `ok, changed:false`
+- [ ] MCP por stdio (`src/agent/mcp.rs`, JSON-RPC manual): tools v1 `midulive_status`, `midulive_preflight`, `midulive_scenes_list`, `midulive_destinations_list`, `midulive_devices_list`, `midulive_logs_tail`, `midulive_snapshot`, `midulive_stream_start/stop`, `midulive_record_start/stop`, `midulive_scene_set`, `midulive_destination_set_enabled`, `midulive_audio_set`, `midulive_import_obs` (con hints readOnly/destructive/idempotent)
+- [ ] Artefactos para agentes: `AGENTS.md` (trabajar en el repo), `skills/midulive/SKILL.md` (operar la app en directo: status→preflight→start→esperar Live→verificar→logs), `docs/AGENT.md`
+- [ ] Fuera de v1 (explícito): HTTP local (solo si un caso real lo exige, con token 0600), cambiar título/categoría (Twitch `update_channel` en fase 2), chat, editar fuentes completas, bitrate/resolución en vivo (`needs_restart`)
+- [ ] Aceptación: smoke L1 del binario de Actions — `--agent` ping/validate/import-dry-run con respuestas JSONL `schema:"midulive.agent/1"`, nada más en stdout, ninguna clave en respuestas ni stderr
+
+## Fase 4 — Tests del pipeline rápido (niveles L0–L5)
+
+- [ ] **L0 unitarios puros** (PR, bloqueante): config, mapeo OBS (tabla por `id` de fuente incl. variante Windows), FLV/AMF, RTMP, governor/retry — sin GPU/cámara/red real
+- [ ] **L1 smoke CLI** (PR, bloqueante): `tests/cli_smoke.rs` con `CARGO_BIN_EXE_midulive`, config dir en tempdir, timeouts duros — `--help`, flag desconocido (exit 2 sin GUI), import dry-run sin escribir, `--selftest --dry-run`, superficie `--agent`
+- [ ] **L2 pipeline falso** (PR, bloqueante): `fake_server()` RTMP local promovido a test-support + `FakeEncoder`/`FrameSource` sintéticos; sesión 3s 320×180 verificando keyframes, timestamps y MP4 parseable sin ffprobe
+- [ ] **L3 encode real corto** (probe en CI): encoder software de MF/VT; si no hay encoder → skip **visible** con `encoder-probe.json` como artefacto, nunca verde vacío
+- [ ] **L4 nocturno** (`schedule`/`workflow_dispatch`): ffmpeg externo (generado en CI, no commiteado) `testsrc`+sine → ffprobe (duración, fps, audio no mudo); egress RTMP contra listener ffmpeg; SRT/RTMP-ingest siguen `#[ignore]` hasta que exista la fuente
+- [ ] **L5 manual en esta máquina** (`docs/qa/manual-windows.md`): checklist firmada — captura real (multi-monitor/DPI/oclusión), cámara, WASAPI loopback, NVENC 1080p60, paridad OBS (importar colección desechable y comparar ±2px), soak 50 ciclos; evidencia redactada (comandos, logs sin claves, ffprobe, PNGs)
+- [ ] Paso de escaneo de secretos en CI (gitleaks o grep de formatos + allowlist `FAKE`)
+
+## Fase 5 — Empaquetado y release Windows
+
+- [ ] `scripts/package-windows.ps1` en modo release (zip `Midulive-<versión>-windows-x64.zip` + `.sha256`; solo `midulive.exe` + licencias — sin ffmpeg sidecar)
+- [ ] Decisión instalador: portable zip + `install.ps1` por usuario (patrón Elegant, con rollback) vs Inno Setup `setup.exe` (patrón jonathan); incluir bootstrapper WebView2 Evergreen; manifiesto DPI `PerMonitorV2` + icono `.ico`
+- [ ] `release.yml` a 3 jobs: `release-macos` + `release-windows` (solo suben artefactos) → `publish` (único con `contents: write`, crea la release una vez); mantener disparo `chore(release):`
+- [ ] Firma: sin certificado → SmartScreen la primera vez (documentarlo); dejar hook listo para Azure Trusted Signing
+- [ ] Web pública: selector por plataforma en `web/main.js` (hoy busca solo `-macos-arm64.zip`)
+
+## Fase 6 — Validación final en esta máquina (sin compilar local)
+
+- [ ] Descargar artefacto Windows desde Actions (`gh run download`) y descomprimir en carpeta de pruebas
+- [ ] `--help`, `--version`, `--agent` ping con `MIDULIVE_CONFIG_DIR`/`MIDULIVE_LOG_DIR` desechables
+- [ ] Import OBS real con `--profile kick --scene-collection "SWAL Windows"` (primero `--dry-run`, comparar contra OBS, luego importar en serio con OBS cerrado)
+- [ ] Sesión real: pantalla + cámara + mic + audio sistema → RTMP local (ffmpeg listener) y/o Twitch en modo test; grabación MP4; snapshot PNG; desconectar cámara en vivo; parar con `stream stop`
+- [ ] Comentar el avance en el issue upstream [#1](https://github.com/midudev/midulive/issues/1) y ofrecerse a mantener Windows (el repo no acepta PRs externos sin ser colaborador)
+
+## Loop diario remoto (PowerShell, cero Cargo local)
+
+```powershell
+cd C:\Users\belal\repos\midulive-AgentFirst
+git switch -c agent/<tema-corto>          # ramas agent/*, nunca directo a main
+# ...editar código (sin cargo local)...
+git add -A; git commit -m "feat(ci): mensaje"
+git push -u origin agent/<tema-corto>     # el push ya dispara ci.yml
+$run = gh run list -R iberi22/midulive-AgentFirst --workflow ci.yml --branch agent/<tema-corto> --limit 1 --json databaseId --jq '.[0].databaseId'
+gh run watch $run -R iberi22/midulive-AgentFirst --exit-status --interval 10
+gh run view $run -R iberi22/midulive-AgentFirst --log-failed   # si falla
+gh run download $run -R iberi22/midulive-AgentFirst --pattern 'midulive-windows-*' -D dist\download
+gh pr create -R iberi22/midulive-AgentFirst --base main --head agent/<tema-corto> --title "..." --body "..."
+gh pr checks --watch -R iberi22/midulive-AgentFirst
+gh pr merge <rama> -R iberi22/midulive-AgentFirst --squash --delete-branch
+```
+
+## Riesgos conocidos
+
+- Las afirmaciones de los ports de terceros (tests verdes, Twitch real) **no están verificadas** hasta que el job Windows de Fase 1 pase en `windows-2025`.
+- 62 commits de upstream por delante: el rebase del port traerá conflictos en UI/engine; mantener macOS verde en cada fase es la red de seguridad.
+- Panel GPUI-Windows no vendorizado (`gpui-pre-windows` viene de crates.io): preview sin zero-copy en v1 (copia CPU por frame) o parche a `vendor/gpui-pre` si hace falta `paint_surface`.
+- YAML para branch protection: checks `windows (fmt+clippy+test+build)` y `macos (regresión, tests)`; `scripts/release.sh` pushea a `main` y habrá que adaptarlo (tag + PR mergeado) cuando la protección esté activa.
