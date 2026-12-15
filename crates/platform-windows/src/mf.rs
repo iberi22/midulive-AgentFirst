@@ -1120,7 +1120,11 @@ mod tests {
                 };
                 let gpu = VideoEncoder::with_gpu(&settings, crate::d3d::shared());
                 let gpu_msg = match &gpu {
-                    Ok(enc) => format!("OK hardware={} gpu_input={}", enc.hardware(), enc.gpu_input()),
+                    Ok(enc) => format!(
+                        "OK hardware={} gpu_input={}",
+                        enc.hardware(),
+                        enc.gpu_input()
+                    ),
                     Err(e) => format!("ERR {:#x}", e.code().0),
                 };
                 format!("worker find_transform SW: {sw_msg}; worker with_gpu HW: {gpu_msg}")
