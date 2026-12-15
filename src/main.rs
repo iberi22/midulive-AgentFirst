@@ -16,6 +16,7 @@ mod i18n;
 mod config;
 mod engine;
 mod logging;
+mod oauth;
 mod obs_import;
 mod selftest;
 mod twitch;
@@ -70,15 +71,15 @@ fn main() {
         platform::process::sysctl_string("machdep.cpu.brand_string").unwrap_or_default(),
     );
     let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|a| a == update::FINISH_FLAG) {
+    if flag(&args, update::FINISH_FLAG) {
         let code = update::finish(&args);
         logging::flush();
         std::process::exit(code);
     }
-    if args.iter().any(|a| a == "--import-obs") {
+    if flag(&args, "--import-obs") {
         std::process::exit(obs_import::cli(&args));
     }
-    if args.iter().any(|a| a == "--selftest") {
+    if flag(&args, "--selftest") {
         // La prueba corre en un hilo; el principal atiende el run loop como en la app real
         // (AVFoundation lo necesita para entregar muestras).
         std::thread::spawn(move || std::process::exit(selftest::run(&args)));
@@ -103,7 +104,7 @@ fn main() {
     ui::run();
 }
 
-/// Runs the AppKit main run loop for `--selftest` (AVFoundation needs it to deliver samples).
+</// Runs the AppKit main run loop for `--selftest` (AVFoundation needs it to deliver samples).
 #[cfg(target_os = "macos")]
 fn run_main_loop() {
     // Las fuentes de navegador necesitan NSApplication (sin icono en el Dock).
@@ -112,6 +113,16 @@ fn run_main_loop() {
         app.setActivationPolicy(objc2_app_kit::NSApplicationActivationPolicy::Accessory);
     }
     objc2_core_foundation::CFRunLoop::run();
+}
+
+/// ¿Está la opción `name` entre los argumentos?
+fn flag(args: &[String], name: &str) -> bool {
+    args.iter().any(|a| a == name)
+}
+
+/// El valor de la opción `name` (el argumento que la sigue).
+fn arg_value(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
 }
 
 #[cfg(target_os = "macos")]
