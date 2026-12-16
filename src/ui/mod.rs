@@ -1,35 +1,79 @@
 //! Interfaz GPUI: arranque de la app, tema, recursos y utilidades compartidas.
 
+/// A shortcut with the platform's main modifier: Command on macOS, Control
+/// elsewhere (GPUI binds `cmd` to the Windows key on Windows).
+macro_rules! primary {
+    ($keys:literal) => {
+        if cfg!(target_os = "macos") {
+            concat!("cmd-", $keys)
+        } else {
+            concat!("ctrl-", $keys)
+        }
+    };
+}
+
 mod about;
+mod accounts;
+mod chat;
 mod clipboard;
 mod dialogs;
 mod gpu;
 mod history;
+mod live_panel;
 mod main_view;
 mod measured;
 mod meters;
-mod settings;
-mod chat;
-mod live_panel;
-mod twitch;
-mod youtube;
 #[cfg(test)]
 mod mouse_tests;
+mod settings;
+#[cfg(test)]
+mod test_support;
+mod twitch;
 #[cfg(test)]
 mod ui_tests;
+mod update;
+mod youtube;
 
 use crate::config::{Config, Platform};
 use crate::i18n::tr;
-use gpui_kit::component::{Icon, Sizable as _, Theme, ThemeMode, TitleBar};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::{Disableable as _, Icon, Sizable as _, Theme, ThemeMode, TitleBar};
 use gpui_kit::*;
 use std::borrow::Cow;
+use std::path::PathBuf;
+use std::rc::Rc;
 
 actions!(
     midulive,
     [
-        Quit, ShowAbout, OpenSettings, ToggleStream, ToggleRecord, DeleteSelected, NudgeLeft, NudgeRight, NudgeUp, NudgeDown,
-        Scene1, Scene2, Scene3, Scene4, Scene5, Scene6, Scene7, Scene8, Scene9, Undo, Redo, CopyItem, PasteItem,
-        ToggleChatPanel, ChatZoomIn, ChatZoomOut
+        Quit,
+        ShowAbout,
+        OpenSettings,
+        ToggleStream,
+        ToggleRecord,
+        DeleteSelected,
+        NudgeLeft,
+        NudgeRight,
+        NudgeUp,
+        NudgeDown,
+        Scene1,
+        Scene2,
+        Scene3,
+        Scene4,
+        Scene5,
+        Scene6,
+        Scene7,
+        Scene8,
+        Scene9,
+        Undo,
+        Redo,
+        CopyItem,
+        PasteItem,
+        ToggleChatPanel,
+        ChatZoomIn,
+        ChatZoomOut,
+        CheckForUpdates
     ]
 );
 
@@ -125,25 +169,83 @@ macro_rules! embedded_icons {
 }
 
 const ICONS: &[(&str, &[u8])] = embedded_icons![
-    "monitor", "window", "camera", "image", "type", "lock", "unlock", "volume", "volume-off", "mic-off",
-    "radio", "record", "pencil", "layers", "timer", "play", "pause", "rotate-ccw",
-    "film", "message-square", "messages-square", "send", "log-in", "wrench", "badge-check", "monitor-up", "blend", "smartphone",
-    "megaphone", "gift", "users", "flame", "sparkles", "star", "twitch",
+    "monitor",
+    "window",
+    "camera",
+    "image",
+    "type",
+    "lock",
+    "unlock",
+    "volume",
+    "volume-off",
+    "mic-off",
+    "radio",
+    "record",
+    "pencil",
+    "layers",
+    "timer",
+    "play",
+    "pause",
+    "rotate-ccw",
+    "film",
+    "message-square",
+    "messages-square",
+    "send",
+    "log-in",
+    "wrench",
+    "badge-check",
+    "monitor-up",
+    "blend",
+    "smartphone",
+    "megaphone",
+    "gift",
+    "users",
+    "flame",
+    "sparkles",
+    "star",
+    "twitch",
 ];
 
 /// Logos oficiales a color (Simple Icons, CC0). Se pintan con `img()`, que
 /// respeta los colores del SVG; `svg()` sólo admite un color.
 const PLATFORM_LOGOS: &[(&str, &[u8])] = &[
-    ("midulive/platforms/youtube.svg", include_bytes!("../../resources/platforms/youtube.svg")),
-    ("midulive/platforms/twitch.svg", include_bytes!("../../resources/platforms/twitch.svg")),
-    ("midulive/platforms/kick.svg", include_bytes!("../../resources/platforms/kick.svg")),
-    ("midulive/platforms/instagram.svg", include_bytes!("../../resources/platforms/instagram.svg")),
-    ("midulive/platforms/tiktok.svg", include_bytes!("../../resources/platforms/tiktok.svg")),
-    ("midulive/platforms/x.svg", include_bytes!("../../resources/platforms/x.svg")),
+    (
+        "midulive/platforms/youtube.svg",
+        include_bytes!("../../resources/platforms/youtube.svg"),
+    ),
+    (
+        "midulive/platforms/twitch.svg",
+        include_bytes!("../../resources/platforms/twitch.svg"),
+    ),
+    (
+        "midulive/platforms/kick.svg",
+        include_bytes!("../../resources/platforms/kick.svg"),
+    ),
+    (
+        "midulive/platforms/instagram.svg",
+        include_bytes!("../../resources/platforms/instagram.svg"),
+    ),
+    (
+        "midulive/platforms/tiktok.svg",
+        include_bytes!("../../resources/platforms/tiktok.svg"),
+    ),
+    (
+        "midulive/platforms/x.svg",
+        include_bytes!("../../resources/platforms/x.svg"),
+    ),
+    (
+        "midulive/platforms/facebook.svg",
+        include_bytes!("../../resources/platforms/facebook.svg"),
+    ),
 ];
 
 /// Morado de Twitch.
 pub const TWITCH_PURPLE: u32 = 0x9146FF;
+
+/// Icono de Lucide incluido en la app (`icons/<name>.svg`).
+pub fn lucide(name: &'static str) -> Icon {
+    Icon::default().path(SharedString::from(format!("icons/{name}.svg")))
+}
 
 /// Logo de Twitch de un solo color (el del texto), como los demás iconos: el
 /// contorno con los ojos (el logo a color, como máscara, sale macizo).
@@ -164,6 +266,7 @@ pub fn platform_logo_sized(platform: Platform, size: f32, muted: Hsla) -> AnyEle
         Platform::Instagram => "midulive/platforms/instagram.svg",
         Platform::TikTok => "midulive/platforms/tiktok.svg",
         Platform::X => "midulive/platforms/x.svg",
+        Platform::Facebook => "midulive/platforms/facebook.svg",
         Platform::Custom => {
             return div()
                 .flex()
@@ -183,7 +286,11 @@ struct AppAssets;
 
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        if let Some((_, bytes)) = ICONS.iter().chain(PLATFORM_LOGOS).find(|(name, _)| *name == path) {
+        if let Some((_, bytes)) = ICONS
+            .iter()
+            .chain(PLATFORM_LOGOS)
+            .find(|(name, _)| *name == path)
+        {
             return Ok(Some(Cow::Borrowed(*bytes)));
         }
         gpui_kit::assets::Assets.load(path)
@@ -266,25 +373,36 @@ fn apply_theme(cx: &mut App) {
     });
 }
 
+/// How a shortcut with the main modifier reads on this platform: `⇧⌘Z` on
+/// macOS, `Ctrl+Shift+Z` elsewhere.
+pub fn shortcut_label(shift: bool, key: &str) -> String {
+    match (cfg!(target_os = "macos"), shift) {
+        (true, true) => format!("⇧⌘{key}"),
+        (true, false) => format!("⌘{key}"),
+        (false, true) => format!("Ctrl+Shift+{key}"),
+        (false, false) => format!("Ctrl+{key}"),
+    }
+}
+
 fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("cmd-q", Quit, None),
-        KeyBinding::new("cmd-,", OpenSettings, None),
-        KeyBinding::new("cmd-shift-s", ToggleStream, None),
-        KeyBinding::new("cmd-shift-r", ToggleRecord, None),
-        KeyBinding::new("cmd-1", Scene1, None),
-        KeyBinding::new("cmd-2", Scene2, None),
-        KeyBinding::new("cmd-3", Scene3, None),
-        KeyBinding::new("cmd-4", Scene4, None),
-        KeyBinding::new("cmd-5", Scene5, None),
-        KeyBinding::new("cmd-6", Scene6, None),
-        KeyBinding::new("cmd-7", Scene7, None),
-        KeyBinding::new("cmd-8", Scene8, None),
-        KeyBinding::new("cmd-9", Scene9, None),
+        KeyBinding::new(primary!("q"), Quit, None),
+        KeyBinding::new(primary!(","), OpenSettings, None),
+        KeyBinding::new(primary!("shift-s"), ToggleStream, None),
+        KeyBinding::new(primary!("shift-r"), ToggleRecord, None),
+        KeyBinding::new(primary!("1"), Scene1, None),
+        KeyBinding::new(primary!("2"), Scene2, None),
+        KeyBinding::new(primary!("3"), Scene3, None),
+        KeyBinding::new(primary!("4"), Scene4, None),
+        KeyBinding::new(primary!("5"), Scene5, None),
+        KeyBinding::new(primary!("6"), Scene6, None),
+        KeyBinding::new(primary!("7"), Scene7, None),
+        KeyBinding::new(primary!("8"), Scene8, None),
+        KeyBinding::new(primary!("9"), Scene9, None),
         // En teclados donde «+» va con mayúsculas, ⌘= también agranda.
-        KeyBinding::new("cmd-+", ChatZoomIn, None),
-        KeyBinding::new("cmd-=", ChatZoomIn, None),
-        KeyBinding::new("cmd--", ChatZoomOut, None),
+        KeyBinding::new(primary!("+"), ChatZoomIn, None),
+        KeyBinding::new(primary!("="), ChatZoomIn, None),
+        KeyBinding::new(primary!("-"), ChatZoomOut, None),
         KeyBinding::new("backspace", DeleteSelected, Some("Midulive")),
         KeyBinding::new("delete", DeleteSelected, Some("Midulive")),
         KeyBinding::new("left", NudgeLeft, Some("Midulive")),
@@ -293,43 +411,74 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("down", NudgeDown, Some("Midulive")),
         // En el contexto de la ventana principal: dentro de un campo de texto
         // ganan los atajos propios del campo (deshacer texto, copiar texto).
-        KeyBinding::new("cmd-z", Undo, Some("Midulive")),
-        KeyBinding::new("cmd-shift-z", Redo, Some("Midulive")),
-        KeyBinding::new("cmd-y", Redo, Some("Midulive")),
-        KeyBinding::new("cmd-c", CopyItem, Some("Midulive")),
-        KeyBinding::new("cmd-v", PasteItem, Some("Midulive")),
+        KeyBinding::new(primary!("z"), Undo, Some("Midulive")),
+        KeyBinding::new(primary!("shift-z"), Redo, Some("Midulive")),
+        KeyBinding::new(primary!("y"), Redo, Some("Midulive")),
+        KeyBinding::new(primary!("c"), CopyItem, Some("Midulive")),
+        KeyBinding::new(primary!("v"), PasteItem, Some("Midulive")),
     ]);
 }
 
 /// Menús de la app, en el idioma actual (se rehacen al cambiarlo).
 pub fn set_menus(cx: &mut App) {
+    // Sin forma de instalar versiones nuevas, «Buscar actualizaciones» siempre diría que no hay.
+    let check_updates = crate::update::updates_itself().then(|| {
+        MenuItem::action(
+            tr("Buscar actualizaciones…", "Check for Updates…"),
+            CheckForUpdates,
+        )
+    });
     cx.set_menus([
-        Menu::new("Midulive").items([
-            MenuItem::action(tr("Acerca de Midulive", "About Midulive"), ShowAbout),
-            MenuItem::separator(),
-            MenuItem::action(tr("Ajustes…", "Settings…"), OpenSettings),
-            MenuItem::separator(),
-            MenuItem::action(tr("Salir de Midulive", "Quit Midulive"), Quit),
-        ]),
+        Menu::new("Midulive").items(
+            [
+                Some(MenuItem::action(
+                    tr("Acerca de Midulive", "About Midulive"),
+                    ShowAbout,
+                )),
+                check_updates,
+            ]
+            .into_iter()
+            .flatten()
+            .chain([
+                MenuItem::separator(),
+                MenuItem::action(tr("Ajustes…", "Settings…"), OpenSettings),
+                MenuItem::separator(),
+                MenuItem::action(tr("Salir de Midulive", "Quit Midulive"), Quit),
+            ]),
+        ),
         Menu::new(tr("Edición", "Edit")).items([
             MenuItem::action(tr("Deshacer", "Undo"), Undo),
             MenuItem::action(tr("Rehacer", "Redo"), Redo),
             MenuItem::separator(),
-            MenuItem::action(tr("Copiar escena o fuente", "Copy Scene or Source"), CopyItem),
+            MenuItem::action(
+                tr("Copiar escena o fuente", "Copy Scene or Source"),
+                CopyItem,
+            ),
             MenuItem::action(tr("Pegar", "Paste"), PasteItem),
         ]),
         Menu::new(tr("Emisión", "Stream")).items([
-            MenuItem::action(tr("Iniciar / detener transmisión", "Start / Stop Streaming"), ToggleStream),
-            MenuItem::action(tr("Iniciar / detener grabación", "Start / Stop Recording"), ToggleRecord),
+            MenuItem::action(
+                tr("Iniciar / detener transmisión", "Start / Stop Streaming"),
+                ToggleStream,
+            ),
+            MenuItem::action(
+                tr("Iniciar / detener grabación", "Start / Stop Recording"),
+                ToggleRecord,
+            ),
             MenuItem::separator(),
-            MenuItem::action(tr("Mostrar / ocultar panel de chat", "Show / Hide Chat Panel"), ToggleChatPanel),
+            MenuItem::action(
+                tr("Mostrar / ocultar panel de chat", "Show / Hide Chat Panel"),
+                ToggleChatPanel,
+            ),
         ]),
     ]);
 }
 
 pub fn run() {
-    gpui_kit::application().with_assets(AppAssets).with_quit_mode(QuitMode::LastWindowClosed).run(
-        |cx: &mut App| {
+    gpui_kit::application()
+        .with_assets(AppAssets)
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        .run(|cx: &mut App| {
             gpui_kit::init(cx);
             apply_theme(cx);
             bind_keys(cx);
@@ -347,7 +496,10 @@ pub fn run() {
                     titlebar: Some(TitlebarOptions {
                         // gpui-component coloca los semáforos para una barra de 34 px (y = 9);
                         // la nuestra es más alta, así que los bajamos para centrarlos.
-                        traffic_light_position: Some(point(px(9.), px(9. + (main_view::TOP_HEIGHT - 34.) / 2.))),
+                        traffic_light_position: Some(point(
+                            px(9.),
+                            px(9. + (main_view::TOP_HEIGHT - 34.) / 2.),
+                        )),
                         ..TitleBar::title_bar_options()
                     }),
                     ..TitleBar::window_options()
@@ -356,13 +508,18 @@ pub fn run() {
                 |window, cx| cx.new(|cx| main_view::Shell::new(config, window, cx)),
             );
             if let Err(error) = opened {
-                eprintln!("{}", trf!("No se pudo abrir la ventana: {error:#}", "Could not open the window: {error:#}"));
+                eprintln!(
+                    "{}",
+                    trf!(
+                        "No se pudo abrir la ventana: {error:#}",
+                        "Could not open the window: {error:#}"
+                    )
+                );
                 cx.quit();
                 return;
             }
             cx.activate(true);
-        },
-    );
+        });
 }
 
 /// Cifras de ancho fijo (OpenType `tnum`): un contador que cambia no mueve lo
@@ -385,48 +542,110 @@ pub fn steady(text: impl Into<SharedString>, template: &'static str) -> Div {
         .child(text.into())
 }
 
+/// Desplegable para elegir un valor de `options` (texto, valor), con `current`
+/// marcado. Deshabilitado no abre menú.
+pub fn dropdown<T: Clone + PartialEq + 'static>(
+    id: impl Into<ElementId>,
+    options: Vec<(SharedString, T)>,
+    current: T,
+    disabled: bool,
+    on_pick: impl Fn(T, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let label = options
+        .iter()
+        .find(|(_, v)| *v == current)
+        .map(|(l, _)| l.clone())
+        .unwrap_or_else(|| "—".into());
+    let button = Button::new(id)
+        .outline()
+        .small()
+        .label(label)
+        .dropdown_caret(true);
+    if disabled {
+        return button.disabled(true).into_any_element();
+    }
+    // El menú se rehace cada vez que se abre: sus opciones comparten el callback.
+    let on_pick = Rc::new(on_pick);
+    button
+        .dropdown_menu(move |mut menu, _, _| {
+            for (label, value) in options.iter().cloned() {
+                let on_pick = on_pick.clone();
+                let checked = value == current;
+                menu = menu.item(
+                    PopupMenuItem::new(label)
+                        .checked(checked)
+                        .on_click(move |_, window, cx| on_pick(value.clone(), window, cx)),
+                );
+            }
+            menu
+        })
+        .into_any_element()
+}
+
+/// Pide un archivo (o, con `directory`, una carpeta) con el diálogo de macOS.
+/// `None` si se cancela.
+pub fn pick_path(
+    cx: &App,
+    directory: bool,
+    prompt: &'static str,
+) -> impl Future<Output = Option<PathBuf>> + use<> {
+    let paths = cx.prompt_for_paths(PathPromptOptions {
+        files: !directory,
+        directories: directory,
+        multiple: false,
+        prompt: Some(prompt.into()),
+    });
+    async move { paths.await.ok()?.ok()??.into_iter().next() }
+}
+
 /// "01:02:03"
 pub fn format_clock(secs: u64) -> String {
-    format!("{:02}:{:02}:{:02}", secs / 3600, (secs / 60) % 60, secs % 60)
+    format!(
+        "{:02}:{:02}:{:02}",
+        secs / 3600,
+        (secs / 60) % 60,
+        secs % 60
+    )
 }
 
 pub fn format_bytes(bytes: u64) -> String {
     const MB: f64 = 1024.0 * 1024.0;
     let b = bytes as f64;
-    if b >= 1024.0 * MB { format!("{:.2} GB", b / (1024.0 * MB)) } else { format!("{:.1} MB", b / MB) }
-}
-
-/// Acepta "#RRGGBB", "RRGGBB" o "#RGB".
-pub fn parse_hex_color(text: &str) -> Option<u32> {
-    let hex = text.trim().trim_start_matches('#');
-    match hex.len() {
-        6 => u32::from_str_radix(hex, 16).ok(),
-        3 => {
-            let v = u32::from_str_radix(hex, 16).ok()?;
-            let (r, g, b) = ((v >> 8) & 0xF, (v >> 4) & 0xF, v & 0xF);
-            Some((r * 17) << 16 | (g * 17) << 8 | (b * 17))
-        }
-        _ => None,
+    if b >= 1024.0 * MB {
+        format!("{:.2} GB", b / (1024.0 * MB))
+    } else {
+        format!("{:.1} MB", b / MB)
     }
 }
+
+pub use crate::config::parse_hex_color;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[core::prelude::v1::test]
+    fn shortcuts_read_with_the_platform_modifier() {
+        let (redo, scene) = (shortcut_label(true, "Z"), shortcut_label(false, "1"));
+        if cfg!(target_os = "macos") {
+            assert_eq!((redo.as_str(), scene.as_str()), ("⇧⌘Z", "⌘1"));
+        } else {
+            assert_eq!((redo.as_str(), scene.as_str()), ("Ctrl+Shift+Z", "Ctrl+1"));
+        }
+        assert_eq!(
+            primary!("1"),
+            if cfg!(target_os = "macos") {
+                "cmd-1"
+            } else {
+                "ctrl-1"
+            }
+        );
+    }
+
+    #[core::prelude::v1::test]
     fn formats() {
         assert_eq!(format_clock(3723), "01:02:03");
         assert_eq!(format_bytes(5 * 1024 * 1024), "5.0 MB");
         assert_eq!(format_bytes(3 * 1024 * 1024 * 1024), "3.00 GB");
-    }
-
-    #[core::prelude::v1::test]
-    fn hex_colors() {
-        assert_eq!(parse_hex_color("#FF8800"), Some(0xFF8800));
-        assert_eq!(parse_hex_color("abc"), Some(0xAABBCC));
-        assert_eq!(parse_hex_color(" #0f0 "), Some(0x00FF00));
-        assert_eq!(parse_hex_color("#12345"), None);
-        assert_eq!(parse_hex_color("zzzzzz"), None);
     }
 }

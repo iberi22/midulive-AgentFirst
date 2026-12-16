@@ -1,4 +1,5 @@
-//! Registro de la app: stderr y `~/Library/Logs/Midulive/midulive.log`.
+//! Registro de la app: stderr y `~/Library/Logs/Midulive/midulive.log`
+//! (en Windows, `%LOCALAPPDATA%\\Midulive\\Logs\\midulive.log`).
 //!
 //! Abierta desde el Finder, la app no tiene terminal: sin el archivo, una
 //! reconexión, un fallo del codificador o un pánico (que en release cierra la
@@ -32,7 +33,10 @@ static PENDING: OnceLock<Receiver<String>> = OnceLock::new();
 impl log::Log for Logger {
     fn enabled(&self, meta: &log::Metadata) -> bool {
         // Lo informativo, sólo de la app y de su capa sobre macOS (`platform`).
-        meta.level() <= log::Level::Warn || ["midulive", "platform"].iter().any(|t| meta.target().starts_with(t))
+        meta.level() <= log::Level::Warn
+            || ["midulive", "platform"]
+                .iter()
+                .any(|t| meta.target().starts_with(t))
     }
 
     fn log(&self, record: &log::Record) {
@@ -53,7 +57,9 @@ impl log::Log for Logger {
 }
 
 fn timestamp() -> String {
-    chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string()
+    chrono::Local::now()
+        .format("%Y-%m-%d %H:%M:%S%.3f")
+        .to_string()
 }
 
 /// Carpeta del registro (`MIDULIVE_LOG_DIR` la cambia).
@@ -61,6 +67,9 @@ fn log_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("MIDULIVE_LOG_DIR") {
         return Some(PathBuf::from(dir));
     }
+    #[cfg(windows)]
+    return Some(dirs::data_local_dir()?.join("Midulive/Logs"));
+    #[cfg(not(windows))]
     Some(dirs::home_dir()?.join("Library/Logs/Midulive"))
 }
 
@@ -91,7 +100,13 @@ fn writer(rx: Receiver<String>, mut file: File) {
         if let Some(logger) = LOGGER.get() {
             let dropped = logger.dropped.swap(0, Ordering::Relaxed);
             if dropped > 0 {
-                buf.extend_from_slice(format!("{} [WARN] {dropped} líneas del registro descartadas\n", timestamp()).as_bytes());
+                buf.extend_from_slice(
+                    format!(
+                        "{} [WARN] {dropped} líneas del registro descartadas\n",
+                        timestamp()
+                    )
+                    .as_bytes(),
+                );
             }
         }
         // Un disco lleno no debe afectar a nada más: se sigue sin registro.
@@ -130,11 +145,27 @@ pub fn init() {
         }
         None => None,
     };
-    let logger = LOGGER.get_or_init(|| Logger { tx, dropped: AtomicU64::new(0) });
+    let logger = LOGGER.get_or_init(|| Logger {
+        tx,
+        dropped: AtomicU64::new(0),
+    });
     if log::set_logger(logger).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
     }
     install_panic_hook();
+}
+
+/// Escribe lo que quede en la cola. Para antes de `process::exit`, que no
+/// espera al hilo del registro.
+pub fn flush() {
+    if let Some(path) = path()
+        && let Some(pending) = PENDING.get()
+        && let Ok(mut file) = OpenOptions::new().append(true).open(path)
+    {
+        for line in pending.try_iter().take(QUEUE_LINES) {
+            let _ = file.write_all(line.as_bytes());
+        }
+    }
 }
 
 /// Deja escrito dónde y por qué ocurrió un pánico antes de capturar la traza

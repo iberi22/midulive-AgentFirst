@@ -77,6 +77,13 @@ macro_rules! trf {
 
 /// Primer idioma preferido del sistema entre español e inglés. Si no hay
 /// ninguno de los dos, inglés.
+#[cfg(windows)]
+fn system_prefers_english() -> bool {
+    let codes = platform::locale::preferred_languages();
+    prefers_english(codes.iter().map(String::as_str))
+}
+
+#[cfg(target_os = "macos")]
 fn system_prefers_english() -> bool {
     objc2::rc::autoreleasepool(|_| {
         let languages = objc2_foundation::NSLocale::preferredLanguages();
@@ -87,7 +94,11 @@ fn system_prefers_english() -> bool {
 
 fn prefers_english<'a>(codes: impl IntoIterator<Item = &'a str>) -> bool {
     for code in codes {
-        let base = code.split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase();
+        let base = code
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         match base.as_str() {
             "es" => return false,
             "en" => return true,
@@ -105,8 +116,14 @@ mod tests {
     fn first_preferred_of_spanish_or_english_wins() {
         assert!(!prefers_english(["es-ES", "en-US"]));
         assert!(prefers_english(["en-GB", "es-ES"]));
-        assert!(!prefers_english(["ca-ES", "es-419"]), "el catalán no cuenta; luego, español");
-        assert!(prefers_english(["fr-FR", "de-DE"]), "sin español ni inglés, inglés");
+        assert!(
+            !prefers_english(["ca-ES", "es-419"]),
+            "el catalán no cuenta; luego, español"
+        );
+        assert!(
+            prefers_english(["fr-FR", "de-DE"]),
+            "sin español ni inglés, inglés"
+        );
         assert!(prefers_english(std::iter::empty()));
     }
 

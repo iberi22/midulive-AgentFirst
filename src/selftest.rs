@@ -4,16 +4,29 @@
 //! [--resync] resincroniza dos veces durante la emisión de prueba.
 //! [--chat MS] añade la fuente «Chat» con un mensaje cada MS milisegundos (0 = sin mensajes).
 //! [--browser URL] [--effects] [--remove-bg] [--vertical] [--transition] [--snapshot RUTA.png]
+//! [--measure-metal] tiempo GPU acumulado en ns y número de previews escalados.
+//! [--image RUTA] añade un logo, [--cover] tapa el vídeo, [--reveal] quita la cartela a mitad, [--browser-adaptive] espacia capturas.
+//! [--show-notifications] captura la pantalla sin ocultar los avisos de macOS.
+//! [--no-record] solo emite, sin grabar. [--no-preview] no dibuja el preview (para medir consumo).
 
 use crate::config::{Config, Destination, EncoderKind, Platform, Scene, Source, SourceKind};
 use crate::engine::Engine;
+use crate::{arg_value, flag};
 use std::time::Duration;
 
 pub fn run(args: &[String]) -> i32 {
+    #[cfg(target_os = "macos")]
+    use crate::engine::compositor::{MEASURE_METAL, METAL_NS, SCALED_PREVIEWS};
+    #[cfg(target_os = "macos")]
+    use std::sync::atomic::Ordering::Relaxed;
+    #[cfg(target_os = "macos")]
+    let measure = flag(args, "--measure-metal");
+    #[cfg(target_os = "macos")]
+    MEASURE_METAL.store(measure, Relaxed);
     let mut config = Config::default();
-    let (width, height, fps, kbps) = if args.iter().any(|a| a == "--1080p60") {
+    let (width, height, fps, kbps) = if flag(args, "--1080p60") {
         (1920, 1080, 60, 6000)
-    } else if args.iter().any(|a| a == "--1080p30") {
+    } else if flag(args, "--1080p30") {
         (1920, 1080, 30, 10_000)
     } else {
         (1280, 720, 30, 2500)
@@ -22,41 +35,59 @@ pub fn run(args: &[String]) -> i32 {
     config.video.height = height;
     config.video.fps = fps;
     config.output.video_bitrate_kbps = kbps;
-    config.output.record_dir = std::env::temp_dir().join("midulive-selftest").to_string_lossy().to_string();
+    config.output.record_dir = std::env::temp_dir()
+        .join("midulive-selftest")
+        .to_string_lossy()
+        .to_string();
     config.audio.mic_enabled = false;
     config.audio.system_enabled = false;
-    if args.iter().any(|a| a == "--hevc") {
+    // Para comparar el coste de ocultar los avisos de macOS en la captura.
+    config.hide_notifications = !flag(args, "--show-notifications");
+    if flag(args, "--hevc") {
         config.output.encoder = EncoderKind::HevcHardware;
     }
-    if args.iter().any(|a| a == "--software") {
+    if flag(args, "--software") {
         config.output.encoder = EncoderKind::H264Software;
     }
-    let secs: u64 = args
-        .iter()
-        .position(|a| a == "--secs")
-        .and_then(|i| args.get(i + 1))
+    let secs: u64 = arg_value(args, "--secs")
         .and_then(|s| s.parse().ok())
         .unwrap_or(4);
     let rtmp: Vec<&String> = args.iter().filter(|a| a.starts_with("rtmp")).collect();
 
     let canvas = (config.video.width, config.video.height);
     let mut scene = Scene::new("Selftest");
-    scene.sources.push(Source::new("Fondo", SourceKind::Color { rgb: 0x1E3A8A }, canvas));
+    scene.sources.push(Source::new(
+        "Fondo",
+        SourceKind::Color { rgb: 0x1E3A8A },
+        canvas,
+    ));
     let mut bar = Source::new("Barra", SourceKind::Color { rgb: 0xFF0000 }, canvas);
     (bar.x, bar.y, bar.w, bar.h) = (0.0, 0.0, 200.0, 200.0);
     scene.sources.push(bar);
-    let text = SourceKind::Text { text: "Midulive selftest".into(), size: 96.0, rgb: 0xFFFFFF };
+    let text = SourceKind::Text {
+        text: "Midulive selftest".into(),
+        size: 96.0,
+        rgb: 0xFFFFFF,
+    };
     scene.sources.push(Source::new("Texto", text, canvas));
-    if args.iter().any(|a| a == "--demo-config") {
+    if flag(args, "--demo-config") {
         // Genera un perfil de demostración en MIDULIVE_CONFIG_DIR (para capturas y pruebas de UI).
         let mut demo = Config::default();
         let canvas = (demo.video.width, demo.video.height);
         let scene = &mut demo.scenes[0];
         scene.name = "Directo".into();
-        scene.sources.push(Source::new("Fondo", SourceKind::Color { rgb: 0x141B3A }, canvas));
+        scene.sources.push(Source::new(
+            "Fondo",
+            SourceKind::Color { rgb: 0x141B3A },
+            canvas,
+        ));
         let mut title = Source::new(
             "Título",
-            SourceKind::Text { text: "Midulive en directo".into(), size: 120.0, rgb: 0xFFFFFF },
+            SourceKind::Text {
+                text: "Midulive en directo".into(),
+                size: 120.0,
+                rgb: 0xFFFFFF,
+            },
             canvas,
         );
         (title.x, title.y, title.w, title.h) = (120.0, 120.0, 1200.0, 160.0);
@@ -64,10 +95,18 @@ pub fn run(args: &[String]) -> i32 {
         let mut bar = Source::new("Barra", SourceKind::Color { rgb: 0x7C6CFF }, canvas);
         (bar.x, bar.y, bar.w, bar.h) = (120.0, 300.0, 420.0, 14.0);
         scene.sources.push(bar);
-        let camera = value_of_arg(args, "--camera-id").unwrap_or_default();
-        scene.sources.push(Source::new("Cámara", SourceKind::Camera { device_id: camera }, canvas));
+        let camera = arg_value(args, "--camera-id").unwrap_or_default();
+        scene.sources.push(Source::new(
+            "Cámara",
+            SourceKind::Camera { device_id: camera },
+            canvas,
+        ));
         let mut second = Scene::new("Pausa");
-        second.sources.push(Source::new("Fondo", SourceKind::Color { rgb: 0x0F172A }, canvas));
+        second.sources.push(Source::new(
+            "Fondo",
+            SourceKind::Color { rgb: 0x0F172A },
+            canvas,
+        ));
         demo.scenes.push(second);
         for (i, url) in rtmp.iter().enumerate() {
             if let Some(dest) = demo.destinations.get_mut(i) {
@@ -88,10 +127,10 @@ pub fn run(args: &[String]) -> i32 {
             }
         };
     }
-    if args.iter().any(|a| a == "--probe") {
+    if flag(args, "--probe") {
         return probe_platforms();
     }
-    if args.iter().any(|a| a == "--list") {
+    if flag(args, "--list") {
         use crate::engine::devices;
         println!("permiso de pantalla: {}", devices::screen_permission());
         println!("contenido: {:#?}", devices::list_shareable());
@@ -99,75 +138,131 @@ pub fn run(args: &[String]) -> i32 {
         println!("micrófonos: {:?}", devices::list_microphones());
         return 0;
     }
-    if args.iter().any(|a| a == "--display") {
+    if flag(args, "--display") {
         // La pantalla pedida o la primera que ofrezca ScreenCaptureKit (puede no
         // estar la principal: dormida o apagada).
         use crate::engine::devices;
-        let display_id = args.iter().position(|a| a == "--display-id").and_then(|i| args.get(i + 1)?.parse().ok())
+        let display_id = arg_value(args, "--display-id")
+            .and_then(|id| id.parse().ok())
             .or_else(|| devices::list_shareable().displays.first().map(|d| d.id))
             .unwrap_or_else(devices::main_display_id);
-        let display = SourceKind::Display { display_id, show_cursor: true, uuid: None };
+        let display = SourceKind::Display {
+            display_id,
+            show_cursor: true,
+            uuid: None,
+        };
         let mut src = Source::new("Pantalla", display, canvas);
         (src.x, src.y, src.w, src.h) = (320.0, 180.0, 640.0, 360.0);
         scene.sources.push(src);
         config.audio.system_enabled = true;
     }
-    if let Some(id) = args.iter().position(|a| a == "--window").and_then(|i| args.get(i + 1)) {
-        let window = SourceKind::Window { window_id: id.parse().unwrap_or(0), title: String::new() };
+    if let Some(id) = arg_value(args, "--window") {
+        let window = SourceKind::Window {
+            window_id: id.parse().unwrap_or(0),
+            title: String::new(),
+        };
         let mut src = Source::new("Ventana", window, canvas);
         (src.x, src.y, src.w, src.h) = (320.0, 240.0, 900.0, 440.0);
         scene.sources.push(src);
     }
-    let value_of = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
-    if args.iter().any(|a| a == "--camera") {
-        let device_id = value_of("--camera-id").unwrap_or_default();
-        scene.sources.push(Source::new("Cámara", SourceKind::Camera { device_id }, canvas));
+    if flag(args, "--camera") {
+        let device_id = arg_value(args, "--camera-id").unwrap_or_default();
+        scene.sources.push(Source::new(
+            "Cámara",
+            SourceKind::Camera { device_id },
+            canvas,
+        ));
     }
-    if let Some(path) = value_of("--video") {
+    if let Some(path) = arg_value(args, "--video") {
         // Vídeo en bucle en el cuadrante inferior derecho; su audio sustituye al tono de prueba.
-        let mut src = Source::new("Vídeo", SourceKind::Video { path, looping: true, muted: false }, canvas);
+        let mut src = Source::new(
+            "Vídeo",
+            SourceKind::Video {
+                path,
+                looping: true,
+                muted: false,
+            },
+            canvas,
+        );
         (src.x, src.y, src.w, src.h) = (640.0, 360.0, 640.0, 360.0);
         scene.sources.push(src);
     }
-    if args.iter().any(|a| a == "--countdown") {
+    if let Some(path) = arg_value(args, "--image") {
+        let mut src = Source::new("Logo", SourceKind::Image { path }, canvas);
+        src.set_rect((30., 30., 320., 320.));
+        scene.sources.push(src);
+    }
+    let reveal = flag(args, "--reveal");
+    let mut cover_id = None;
+    if reveal || flag(args, "--cover") {
+        let cover = Source::new("Cartela", SourceKind::Color { rgb: 0x166534 }, canvas);
+        cover_id = Some(cover.id);
+        scene.sources.push(cover);
+    }
+    if flag(args, "--countdown") {
         // Cuenta atrás de 3 s que arranca ya: permite ver el cambio de texto cada segundo.
-        let mut countdown = crate::config::Countdown { duration_secs: 3, ..Default::default() };
+        let mut countdown = crate::config::Countdown {
+            duration_secs: 3,
+            ..Default::default()
+        };
         countdown.style.prefix = "Empezamos en".into();
         countdown.style.end_text = "¡Empezamos!".into();
         countdown.start(crate::config::now_ms());
-        let mut src = Source::new("Cuenta atrás", SourceKind::Countdown(countdown.clone()), canvas);
+        let mut src = Source::new(
+            "Cuenta atrás",
+            SourceKind::Countdown(countdown.clone()),
+            canvas,
+        );
         if let Some((w, h)) = crate::engine::compositor::countdown_size(&countdown) {
             let (cw, ch) = (canvas.0 as f32, canvas.1 as f32);
             src.set_rect((((cw - w) / 2.).round(), ((ch - h) / 2.).round(), w, h));
         }
         scene.sources.push(src);
     }
-    if let Some(url) = value_of("--browser") {
-        let mut browser = crate::config::BrowserSource { url, width: 1280, height: 720, ..Default::default() };
-        if let Some(fps) = value_of("--browser-fps").and_then(|v| v.parse().ok()) {
+    if let Some(url) = arg_value(args, "--browser") {
+        let mut browser = crate::config::BrowserSource {
+            url,
+            width: 1280,
+            height: 720,
+            ..Default::default()
+        };
+        if let Some(fps) = arg_value(args, "--browser-fps").and_then(|v| v.parse().ok()) {
             browser.fps = fps;
         }
-        scene.sources.push(Source::new("Navegador", SourceKind::Browser(browser), canvas));
+        browser.adaptive_fps = flag(args, "--browser-adaptive");
+        scene.sources.push(Source::new(
+            "Navegador",
+            SourceKind::Browser(browser),
+            canvas,
+        ));
     }
-    let chat_ms: Option<u64> = value_of("--chat").and_then(|v| v.parse().ok());
+    let chat_ms: Option<u64> = arg_value(args, "--chat").and_then(|v| v.parse().ok());
     if chat_ms.is_some() {
-        scene.sources.push(Source::new("Chat", SourceKind::ChatFeed(Default::default()), canvas));
+        scene.sources.push(Source::new(
+            "Chat",
+            SourceKind::ChatFeed(Default::default()),
+            canvas,
+        ));
     }
     // Efectos sobre la cámara o el vídeo: círculo con borde y sombra, y quitar el fondo.
-    for source in scene.sources.iter_mut().filter(|s| s.kind.supports_background_removal()) {
-        if args.iter().any(|a| a == "--effects") {
+    for source in scene
+        .sources
+        .iter_mut()
+        .filter(|s| s.kind.supports_background_removal())
+    {
+        if flag(args, "--effects") {
             source.effects.mask = crate::config::Mask::Circle;
             source.effects.border_width = 8.0;
             source.effects.border_rgb = 0x7C6CFF;
             source.effects.shadow = true;
         }
-        source.effects.remove_background = args.iter().any(|a| a == "--remove-bg");
+        source.effects.remove_background = flag(args, "--remove-bg");
     }
-    if args.iter().any(|a| a == "--mic") {
+    if flag(args, "--mic") {
         config.audio.mic_enabled = true;
-        config.audio.mic_device = value_of("--mic-id");
+        config.audio.mic_device = arg_value(args, "--mic-id");
     }
-    if args.iter().any(|a| a == "--vertical") {
+    if flag(args, "--vertical") {
         config.vertical.enabled = true;
         config.vertical.width = height;
         config.vertical.height = width;
@@ -190,9 +285,12 @@ pub fn run(args: &[String]) -> i32 {
         }
         config.destinations.push(dest);
     }
-    let snapshot = value_of("--snapshot");
-    let preview_canvas =
-        if config.vertical.enabled && args.iter().any(|a| a == "--preview-vertical") { crate::config::Canvas::Vertical } else { crate::config::Canvas::Main };
+    let snapshot = arg_value(args, "--snapshot");
+    let preview_canvas = if config.vertical.enabled && flag(args, "--preview-vertical") {
+        crate::config::Canvas::Vertical
+    } else {
+        crate::config::Canvas::Main
+    };
 
     let (engine, _preview_rx) = Engine::new(&config);
     engine.set_transition(config.transition);
@@ -204,10 +302,26 @@ pub fn run(args: &[String]) -> i32 {
         std::thread::spawn(move || {
             let mut messages = std::collections::VecDeque::new();
             for key in 1..u64::MAX {
-                let platform = if key % 2 == 0 { Platform::Twitch } else { Platform::YouTube };
-                let text = format!("Mensaje número {key} {}", "del chat de prueba ".repeat(key as usize % 5));
-                let content = crate::config::ChatHighlight { key, name: "espectador".into(), color: 0xFF8FB1, text, ..Default::default() };
-                messages.push_back(crate::config::ChatMessage { platform, content });
+                let platform = if key % 2 == 0 {
+                    Platform::Twitch
+                } else {
+                    Platform::YouTube
+                };
+                let text = format!(
+                    "Mensaje número {key} {}",
+                    "del chat de prueba ".repeat(key as usize % 5)
+                );
+                let content = crate::config::ChatHighlight {
+                    key,
+                    name: "espectador".into(),
+                    color: 0xFF8FB1,
+                    text,
+                    ..Default::default()
+                };
+                messages.push_back(crate::config::ChatMessage {
+                    platform,
+                    content: content.into(),
+                });
                 if messages.len() > 100 {
                     messages.pop_front();
                 }
@@ -218,7 +332,7 @@ pub fn run(args: &[String]) -> i32 {
     }
     // Señal de audio de prueba: tono de 440 Hz.
     let mic = engine.mixer().mic.clone();
-    let tone = !config.audio.mic_enabled && value_of("--video").is_none();
+    let tone = !config.audio.mic_enabled && arg_value(args, "--video").is_none();
     std::thread::spawn(move || {
         if !tone {
             return;
@@ -234,22 +348,36 @@ pub fn run(args: &[String]) -> i32 {
         }
     });
 
-    // Con el preview ya a la vista, como en la app.
-    engine.preview_seen();
-    std::thread::sleep(Duration::from_millis(300));
-    if chat_ms.is_some() && let Some(path) = value_of("--snapshot") {
-        save_png(engine.preview_frame(preview_canvas), &path.replace(".png", "-antes.png"));
+    // Con el preview ya a la vista, como en la app (salvo con --no-preview).
+    let preview = !args.iter().any(|a| a == "--no-preview");
+    if preview {
+        engine.preview_seen();
     }
-    let path = match engine.start_record(&config) {
-        Ok(path) => path,
-        Err(e) => {
-            eprintln!("FALLO start_record: {e:#}");
-            return 1;
+    std::thread::sleep(Duration::from_millis(300));
+    if chat_ms.is_some()
+        && let Some(path) = arg_value(args, "--snapshot")
+    {
+        save_png(
+            engine.preview_frame(preview_canvas),
+            &path.replace(".png", "-antes.png"),
+        );
+    }
+    let record = !args.iter().any(|a| a == "--no-record");
+    let path = if record {
+        match engine.start_record(&config) {
+            Ok(path) => Some(path),
+            Err(e) => {
+                eprintln!("FALLO start_record: {e:#}");
+                return 1;
+            }
         }
+    } else {
+        None
     };
     // --late-vertical: el destino vertical se suma a un tercio de la prueba y se
     // quita a dos tercios, con la emisión en marcha (como el interruptor de la app).
-    let late = args.iter().any(|a| a == "--late-vertical") && config.vertical.enabled && config.destinations.len() > 1;
+    let late =
+        flag(args, "--late-vertical") && config.vertical.enabled && config.destinations.len() > 1;
     let late_dest = late.then(|| config.destinations.last().cloned()).flatten();
     if let Some(dest) = &late_dest {
         config.destinations.last_mut().unwrap().enabled = false;
@@ -261,12 +389,15 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
     }
-    let resync = args.iter().any(|a| a == "--resync");
-    let transition = args.iter().any(|a| a == "--transition");
+    let resync = flag(args, "--resync");
+    let transition = flag(args, "--transition");
+    let start = std::time::Instant::now();
     for i in 0..secs {
         for _ in 0..10 {
             // Mantiene vivo el preview (en la app lo marca la ventana al pintarse).
-            engine.preview_seen();
+            if preview {
+                engine.preview_seen();
+            }
             std::thread::sleep(Duration::from_millis(100));
         }
         // Como la interfaz cada segundo: reabre cámaras y micro caídos o colgados.
@@ -282,6 +413,9 @@ pub fn run(args: &[String]) -> i32 {
         if i == secs / 2 {
             let mut scene = config.scenes[0].clone();
             scene.sources[0].kind = SourceKind::Color { rgb: 0x166534 };
+            if reveal {
+                scene.sources.retain(|source| Some(source.id) != cover_id);
+            }
             if transition {
                 // Otra escena: el cambio pasa por la transición (fundido de 300 ms).
                 scene.id = crate::config::new_id();
@@ -311,6 +445,15 @@ pub fn run(args: &[String]) -> i32 {
                 println!("t={}s − {} (en directo)", i + 1, dest.name);
             }
         }
+        #[cfg(target_os = "macos")]
+        if measure {
+            println!(
+                "metal t={:.6} ns={} previews={}",
+                start.elapsed().as_secs_f64(),
+                METAL_NS.load(Relaxed),
+                SCALED_PREVIEWS.load(Relaxed)
+            );
+        }
         let s = engine.stats();
         let levels = engine.levels();
         println!(
@@ -319,7 +462,11 @@ pub fn run(args: &[String]) -> i32 {
             levels.mic.0.max(levels.mic.1),
             if levels.mic_live { "" } else { " (sin señal)" },
             levels.system.0.max(levels.system.1),
-            if levels.system_live { "" } else { " (sin señal)" },
+            if levels.system_live {
+                ""
+            } else {
+                " (sin señal)"
+            },
         );
         println!(
             "t={}s fps={:.1} codificados={} retrasados={} kbps={} cpu={:.1}% mem={:.0}MB grab={}KB destinos={:?}",
@@ -331,13 +478,22 @@ pub fn run(args: &[String]) -> i32 {
             s.cpu_percent,
             s.mem_mb,
             s.record_bytes / 1024,
-            s.dests.iter().map(|d| (d.state.clone(), d.kbps, d.dropped_frames)).collect::<Vec<_>>()
+            s.dests
+                .iter()
+                .map(|d| (d.state.clone(), d.kbps, d.dropped_frames))
+                .collect::<Vec<_>>()
         );
         if late_dest.is_some() {
-            println!("t={}s lienzos={:?}", i + 1, s.bitrates.iter().map(|b| b.canvas).collect::<Vec<_>>());
+            println!(
+                "t={}s lienzos={:?}",
+                i + 1,
+                s.bitrates.iter().map(|b| b.canvas).collect::<Vec<_>>()
+            );
         }
     }
-    let preview = engine.preview_frame(preview_canvas).map(|p| (p.width(), p.height()));
+    let preview = engine
+        .preview_frame(preview_canvas)
+        .map(|p| (p.width(), p.height()));
     println!("preview={preview:?} bitrates={:?}", engine.stats().bitrates);
     let health = engine.frame_health(&config.scenes[0]);
     println!("estado de las fuentes: {health:?}");
@@ -345,14 +501,18 @@ pub fn run(args: &[String]) -> i32 {
         save_png(engine.preview_frame(preview_canvas), path);
     }
     engine.stop_stream();
-    engine.stop_record();
+    if record {
+        engine.stop_record();
+    }
     engine.wait_for_outputs();
     let s = engine.stats();
     if let Some(err) = s.record_error {
         eprintln!("FALLO grabación: {err}");
         return 1;
     }
-    println!("ARCHIVO {}", path.display());
+    if let Some(path) = path {
+        println!("ARCHIVO {}", path.display());
+    }
     0
 }
 
@@ -362,16 +522,30 @@ fn save_png(frame: Option<crate::engine::sys::PixelBuffer>, path: &str) {
         eprintln!("sin frame para {path}");
         return;
     };
-    objc2::rc::autoreleasepool(|_| {
-        match platform::ci::write_png(&frame, path) {
+    #[cfg(windows)]
+    {
+        let written = crate::engine::compositor::to_bgra(&frame)
+            .ok_or_else(|| "no se pudo leer el frame".to_string())
+            .and_then(|bgra| {
+                platform::wic::write_png(path, frame.width() as u32, frame.height() as u32, &bgra)
+            });
+        match written {
             Ok(()) => println!("PNG {path}"),
             Err(e) => eprintln!("no se pudo guardar {path}: {e}"),
         }
+    }
+    #[cfg(target_os = "macos")]
+    objc2::rc::autoreleasepool(|_| match platform::ci::write_png(&frame, path) {
+        Ok(()) => println!("PNG {path}"),
+        Err(e) => eprintln!("no se pudo guardar {path}: {e}"),
     });
 }
 
 fn value_of_arg(args: &[String], flag: &str) -> Option<String> {
-    args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned()
+    args.iter()
+        .position(|a| a == flag)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
 }
 
 /// Sonda de conectividad: abre una sesión RTMP(S) real contra el servidor de ingesta
@@ -383,7 +557,10 @@ fn probe_platforms() -> i32 {
     for platform in Platform::ALL {
         let server = platform.default_server();
         if server.is_empty() {
-            println!("{:<10} (sin servidor por defecto: lo indica la propia plataforma)", platform.label());
+            println!(
+                "{:<10} (sin servidor por defecto: lo indica la propia plataforma)",
+                platform.label()
+            );
             continue;
         }
         let started = std::time::Instant::now();
@@ -396,14 +573,20 @@ fn probe_platforms() -> i32 {
                 let text = format!("{e:#}");
                 // Llegar hasta `publish` y que rechace la clave inventada es el resultado esperado.
                 if text.contains("rechazó la publicación") {
-                    format!("OK    handshake y `connect` correctos; clave inventada rechazada ({text})")
+                    format!(
+                        "OK    handshake y `connect` correctos; clave inventada rechazada ({text})"
+                    )
                 } else {
                     failures += 1;
                     format!("FALLO {text}")
                 }
             }
         };
-        println!("{:<10} {server}\n           {outcome} [{} ms]", platform.label(), started.elapsed().as_millis());
+        println!(
+            "{:<10} {server}\n           {outcome} [{} ms]",
+            platform.label(),
+            started.elapsed().as_millis()
+        );
     }
     (failures > 0) as i32
 }

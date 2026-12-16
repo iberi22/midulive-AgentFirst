@@ -1,0 +1,57 @@
+name: CI failure issue
+
+# Cada vez que el workflow CI termina en fallo, abre (una sola vez por run)
+# un issue en el fork con el enlace al run y el extracto de logs del fallo.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  actions: read
+  issues: write
+
+jobs:
+  report:
+    name: reportar fallo
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      WF_NAME: ${{ github.event.workflow_run.name }}
+    steps:
+      - name: Crear issue con logs (sin duplicados por run)
+        run: |
+          set -euo pipefail
+          gh label create ci --force --description "Fallos de CI reportados automáticamente" >/dev/null 2>&1 || true
+          EXISTING=$(gh issue list --search "$RUN_ID in:title state:open" --json number --jq 'length')
+          if [ "$EXISTING" -gt 0 ]; then
+            echo "Ya hay un issue abierto para el run $RUN_ID; se omite."
+            exit 0
+          fi
+          gh run view "$RUN_ID" --log-failed > failure.log 2>/dev/null || true
+          tail -n 400 failure.log > failure-tail.log || true
+          {
+            echo "La CI ha fallado. Revisión automática:"
+            echo
+            echo "- Workflow: $WF_NAME"
+            echo "- Rama: $BRANCH"
+            echo "- Commit: $SHA"
+            echo "- Run: $RUN_URL"
+            echo
+            echo '## Extracto de logs del fallo'
+            echo
+            echo '```text'
+            cat failure-tail.log
+            echo '```'
+          } > issue-body.md
+          gh issue create \
+            --title "CI failure: $WF_NAME @ $BRANCH (run $RUN_ID)" \
+            --label ci \
+            --body-file issue-body.md

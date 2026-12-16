@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "agent/**", "feat/**", "fix/**"]
+    paths-ignore: ["docs/**", "web/**", "**/*.md"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Empaquetar .exe y subirlo como artefacto"
+        type: boolean
+        default: true
+      macos:
+        description: "Ejecutar también la regresión macOS (tests)"
+        type: boolean
+        default: true
+      windows:
+        description: "Ejecutar el job de Windows"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "ci-${{ github.ref }}"
+  cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}"
+
+env:
+  CARGO_TERM_COLOR: always
+  MIDULIVE_TWITCH_CLIENT_ID: ${{ secrets.MIDULIVE_TWITCH_CLIENT_ID }}
+  MIDULIVE_YOUTUBE_CLIENT_ID: ${{ secrets.MIDULIVE_YOUTUBE_CLIENT_ID }}
+  MIDULIVE_YOUTUBE_CLIENT_SECRET: ${{ secrets.MIDULIVE_YOUTUBE_CLIENT_SECRET }}
+
+jobs:
+  windows:
+    name: windows (fmt+clippy+test+build)
+    if: github.event_name != 'workflow_dispatch' || inputs.windows == true
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Formato
+        run: cargo fmt --all --check
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-ci
+      - name: Clippy
+        run: cargo clippy -p midulive --all-targets --locked
+      - name: Tests
+        run: cargo test -p midulive --locked
+      - name: Tests (platform-windows)
+        run: cargo test -p midulive-platform-windows --locked
+      - name: Build (dev)
+        run: cargo build -p midulive --locked
+      - name: Empaquetar artefacto Windows
+        if: inputs.package || startsWith(github.ref_name, 'agent/')
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Dev
+      - uses: actions/upload-artifact@v4
+        if: inputs.package || startsWith(github.ref_name, 'agent/')
+        with:
+          name: midulive-windows-x64-${{ github.sha }}
+          path: dist/*.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  macos-regression:
+    name: macos (regresión, tests)
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.ref == 'refs/heads/main' ||
+      inputs.macos == true
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-test
+      - name: Tests
+        run: cargo test -p midulive --locked

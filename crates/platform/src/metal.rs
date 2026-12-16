@@ -5,13 +5,12 @@ use crate::cv::PixelBuffer;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_core_foundation::CFRetained;
-use objc2_core_video::{
-    CVMetalTexture, CVMetalTextureCache, CVMetalTextureGetTexture, kCVMetalTextureUsage,
-};
+use objc2_core_video::{CVMetalTexture, CVMetalTextureCache, CVMetalTextureGetTexture};
 use objc2_metal::{
-    MTLDevice, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassColorAttachmentDescriptor,
-    MTLRenderPassDescriptor, MTLRenderPipelineColorAttachmentDescriptor, MTLRenderPipelineDescriptor,
-    MTLSamplerState, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
+    MTLDevice, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
+    MTLRenderPassColorAttachmentDescriptor, MTLRenderPassDescriptor,
+    MTLRenderPipelineColorAttachmentDescriptor, MTLRenderPipelineDescriptor, MTLSamplerState,
+    MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
 };
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -34,7 +33,9 @@ pub fn pipeline_color_attachment(
 }
 
 /// Primer adjunto de color de un pase de render.
-pub fn pass_color_attachment(descriptor: &MTLRenderPassDescriptor) -> Retained<MTLRenderPassColorAttachmentDescriptor> {
+pub fn pass_color_attachment(
+    descriptor: &MTLRenderPassDescriptor,
+) -> Retained<MTLRenderPassColorAttachmentDescriptor> {
     // SAFETY: el índice 0 siempre existe (hay 8 adjuntos de color).
     unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) }
 }
@@ -50,7 +51,9 @@ pub fn texture_2d_descriptor(
     }
     // SAFETY: dimensiones validadas en `1..=16384` (Metal aborta con 0 o > 16384).
     Some(unsafe {
-        MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(format, width, height, false)
+        MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
+            format, width, height, false,
+        )
     })
 }
 
@@ -83,13 +86,13 @@ pub struct MetalTextureCache {
 
 impl MetalTextureCache {
     pub fn new(device: &ProtocolObject<dyn MTLDevice>) -> Option<Self> {
-        let mut raw: *mut CVMetalTextureCache = std::ptr::null_mut();
-        // SAFETY: dispositivo válido y puntero de salida a una variable local.
-        let status = unsafe { CVMetalTextureCache::create(None, None, device, None, NonNull::from(&mut raw)) };
-        let ptr = NonNull::new(raw)?;
-        // SAFETY: `CVMetalTextureCacheCreate` devuelve la caché retenida (+1).
-        let cache = unsafe { CFRetained::from_raw(ptr) };
-        (status == 0).then_some(Self { cache })
+        // SAFETY: dispositivo válido; `CVMetalTextureCacheCreate` deja la caché
+        // con +1 (o nula).
+        let (status, cache) = unsafe {
+            crate::cf::create(|cache| CVMetalTextureCache::create(None, None, device, None, cache))
+        };
+        let cache = cache.filter(|_| status == 0)?;
+        Some(Self { cache })
     }
 
     pub fn texture(
@@ -105,29 +108,29 @@ impl MetalTextureCache {
             return None;
         }
         let attrs = dict();
-        // SAFETY: `kCVMetalTextureUsage` es una clave CFString constante de CoreVideo.
-        unsafe { set_i32(&attrs, kCVMetalTextureUsage, usage.bits() as i32) };
-        let mut raw: *mut CVMetalTexture = std::ptr::null_mut();
-        // SAFETY: caché, buffer y diccionario válidos; `raw` es salida local.
-        let status = unsafe {
-            CVMetalTextureCache::create_texture_from_image(
-                None,
-                &self.cache,
-                &buffer.0,
-                Some(as_cfdict(&attrs)),
-                format,
-                width,
-                height,
-                plane,
-                NonNull::from(&mut raw),
-            )
+        set_i32(
+            &attrs,
+            crate::consts::kCVMetalTextureUsage(),
+            usage.bits() as i32,
+        );
+        // SAFETY: caché, buffer y diccionario válidos; `CreateTextureFromImage`
+        // deja el `CVMetalTexture` con +1 (o nulo).
+        let (status, cv) = unsafe {
+            crate::cf::create(|cv| {
+                CVMetalTextureCache::create_texture_from_image(
+                    None,
+                    &self.cache,
+                    &buffer.0,
+                    Some(as_cfdict(&attrs)),
+                    format,
+                    width,
+                    height,
+                    plane,
+                    cv,
+                )
+            })
         };
-        let ptr = NonNull::new(raw)?;
-        // SAFETY: `CreateTextureFromImage` devuelve el `CVMetalTexture` con +1.
-        let cv = unsafe { CFRetained::from_raw(ptr) };
-        if status != 0 {
-            return None;
-        }
+        let cv = cv.filter(|_| status == 0)?;
         let texture = CVMetalTextureGetTexture(&cv)?;
         Some(CachedTexture { _cv: cv, texture })
     }
@@ -152,7 +155,10 @@ pub trait RenderEncoderExt {
 
 fn bytes<T: Copy>(value: &T) -> (NonNull<c_void>, usize) {
     let size = size_of::<T>();
-    assert!(size > 0 && size <= MAX_INLINE_BYTES, "Metal: {size} bytes en línea");
+    assert!(
+        size > 0 && size <= MAX_INLINE_BYTES,
+        "Metal: {size} bytes en línea"
+    );
     (NonNull::from(value).cast(), size)
 }
 
@@ -190,6 +196,8 @@ impl RenderEncoderExt for ProtocolObject<dyn MTLRenderCommandEncoder> {
         }
         // SAFETY: sólo encola trabajo para la GPU y no toca memoria de la CPU;
         // `count` es positivo y múltiplo de 3.
-        unsafe { self.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::Triangle, start, count) };
+        unsafe {
+            self.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::Triangle, start, count)
+        };
     }
 }

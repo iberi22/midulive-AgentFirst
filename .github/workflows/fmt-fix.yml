@@ -1,0 +1,46 @@
+name: fmt-fix
+
+# Formatea el código EN el runner y commitea el resultado a la rama.
+# Nada de cargo en la máquina local: este proyecto compila/formatea solo en Actions.
+on:
+  push:
+    branches: ["agent/**"]
+    paths: [".github/workflows/fmt-fix.yml"]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Rama a formatear"
+        type: string
+        default: "agent/windows-agentic"
+
+permissions:
+  contents: write
+
+jobs:
+  fmt:
+    name: fmt (remoto)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || github.ref_name }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Formatear
+        run: cargo fmt --all
+      - name: Commit si hay cambios
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          $changes = git status --porcelain
+          if ($changes) {
+            git commit -m "style: cargo fmt (Actions)"
+            git push origin HEAD:${{ inputs.branch || github.ref_name }}
+            Write-Host "Formato aplicado y pusheado a ${{ inputs.branch || github.ref_name }}"
+          } else {
+            Write-Host "Sin cambios de formato"
+          }

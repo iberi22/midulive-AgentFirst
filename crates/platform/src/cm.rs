@@ -6,11 +6,12 @@ use objc2_core_audio_types::{
     AudioBuffer, AudioBufferList, kAudioFormatFlagIsFloat, kAudioFormatFlagIsNonInterleaved,
     kAudioFormatFlagIsSignedInteger,
 };
-use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFString, CFType};
 use objc2_core_media::{
-    CMAudioFormatDescriptionGetStreamBasicDescription, CMBlockBuffer, CMClock, CMSampleBuffer, CMSyncConvertTime,
-    CMTime, CMTimeFlags, kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
-    kCMSampleAttachmentKey_NotSync, kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
+    CMAudioFormatDescriptionGetStreamBasicDescription, CMBlockBuffer, CMClock, CMSampleBuffer,
+    CMSyncConvertTime, CMTime, CMTimeFlags,
+    kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
+    kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
 };
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -136,7 +137,9 @@ impl SampleBufferExt for CMSampleBuffer {
 
     fn append_data(&self, out: &mut Vec<u8>, len: usize) -> bool {
         // SAFETY: muestra válida.
-        let Some(block) = (unsafe { self.data_buffer() }) else { return false };
+        let Some(block) = (unsafe { self.data_buffer() }) else {
+            return false;
+        };
         // SAFETY: bloque válido; se comprueba antes de `reserve` para que una
         // longitud dañada nunca pida memoria absurda.
         if len > unsafe { block.data_length() } {
@@ -156,14 +159,20 @@ impl SampleBufferExt for CMSampleBuffer {
     fn copy_f32(&self, out: &mut Vec<f32>) -> bool {
         out.clear();
         // SAFETY: muestra válida.
-        let Some(block) = (unsafe { self.data_buffer() }) else { return false };
+        let Some(block) = (unsafe { self.data_buffer() }) else {
+            return false;
+        };
         // SAFETY: bloque válido; sólo lee.
         let count = unsafe { block.data_length() } / 4;
         if count == 0 {
             return true;
         }
         out.reserve(count);
-        if !copy_block(&block, out.spare_capacity_mut().as_mut_ptr().cast(), count * 4) {
+        if !copy_block(
+            &block,
+            out.spare_capacity_mut().as_mut_ptr().cast(),
+            count * 4,
+        ) {
             return false;
         }
         // SAFETY: `reserve` garantiza `count` elementos `f32` libres desde 0, y
@@ -174,16 +183,22 @@ impl SampleBufferExt for CMSampleBuffer {
 
     fn is_keyframe(&self) -> bool {
         // SAFETY: muestra válida; no crea el array si no existe.
-        let Some(array) = (unsafe { self.sample_attachments_array(false) }) else { return true };
+        let Some(array) = (unsafe { self.sample_attachments_array(false) }) else {
+            return true;
+        };
         // SAFETY: misma representación; `CFType` admite cualquier elemento y se
         // comprueba su tipo con `downcast`.
         let array = unsafe { &*(&*array as *const CFArray as *const CFArray<CFType>) };
-        let Some(first) = array.get(0) else { return true };
-        let Ok(attachments) = first.downcast::<CFDictionary>() else { return true };
-        // SAFETY: constante inmutable del framework.
-        let key = unsafe { kCMSampleAttachmentKey_NotSync };
-        match string_keyed(&attachments).get(key) {
-            Some(value) => value.downcast_ref::<CFBoolean>().is_some_and(|b| !b.as_bool()),
+        let Some(first) = array.get(0) else {
+            return true;
+        };
+        let Ok(attachments) = first.downcast::<CFDictionary>() else {
+            return true;
+        };
+        match string_keyed(&attachments).get(crate::consts::kCMSampleAttachmentKey_NotSync()) {
+            Some(value) => value
+                .downcast_ref::<CFBoolean>()
+                .is_some_and(|b| !b.as_bool()),
             None => true,
         }
     }
@@ -192,7 +207,9 @@ impl SampleBufferExt for CMSampleBuffer {
         // SAFETY: muestra válida; la descripción se devuelve retenida.
         let desc = unsafe { self.format_description() }?;
         // SAFETY: descripción válida y clave constante del framework.
-        let atoms = unsafe { desc.extension(kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) }?;
+        let atoms = unsafe {
+            desc.extension(kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms)
+        }?;
         let atoms = atoms.downcast::<CFDictionary>().ok()?;
         let key = CFString::from_str(name);
         let data = string_keyed(&atoms).get(&key)?.downcast::<CFData>().ok()?;
@@ -201,10 +218,14 @@ impl SampleBufferExt for CMSampleBuffer {
 
     fn audio_pcm<R>(&self, f: impl FnOnce(AudioPcm<'_>) -> R) -> Result<Option<R>, AudioReadError> {
         // SAFETY: muestra válida; la descripción se devuelve retenida.
-        let Some(format) = (unsafe { self.format_description() }) else { return Ok(None) };
+        let Some(format) = (unsafe { self.format_description() }) else {
+            return Ok(None);
+        };
         // SAFETY: descripción válida; el puntero devuelto vive lo que ella.
         let asbd = unsafe { CMAudioFormatDescriptionGetStreamBasicDescription(&format).as_ref() };
-        let Some(asbd) = asbd.copied() else { return Ok(None) };
+        let Some(asbd) = asbd.copied() else {
+            return Ok(None);
+        };
         let frames = self.sample_count();
         if frames == 0 {
             return Ok(None);
@@ -237,29 +258,35 @@ impl SampleBufferExt for CMSampleBuffer {
         }
         let mut list = BufferList8 {
             count: 0,
-            buffers: [AudioBuffer { mNumberChannels: 0, mDataByteSize: 0, mData: std::ptr::null_mut() }; 8],
+            buffers: [AudioBuffer {
+                mNumberChannels: 0,
+                mDataByteSize: 0,
+                mData: std::ptr::null_mut(),
+            }; 8],
         };
-        let mut block: *mut CMBlockBuffer = std::ptr::null_mut();
-        // SAFETY: `list` tiene sitio para `needed` bytes (comprobado arriba) y
-        // `block` recibe el bloque retenido que mantiene vivos los datos.
-        let status = unsafe {
-            self.audio_buffer_list_with_retained_block_buffer(
-                std::ptr::null_mut(),
-                (&raw mut list).cast::<AudioBufferList>(),
-                needed,
-                None,
-                None,
-                ALIGN,
-                &mut block,
-            )
+        // SAFETY: `list` tiene sitio para `needed` bytes (comprobado arriba) y la
+        // salida recibe, retenido (+1), el bloque que mantiene vivos los datos
+        // hasta el final de la función.
+        let (status, _keep) = unsafe {
+            crate::cf::create(|block: NonNull<*mut CMBlockBuffer>| {
+                self.audio_buffer_list_with_retained_block_buffer(
+                    std::ptr::null_mut(),
+                    (&raw mut list).cast::<AudioBufferList>(),
+                    needed,
+                    None,
+                    None,
+                    ALIGN,
+                    block.as_ptr(),
+                )
+            })
         };
-        // SAFETY: con éxito, `block` llega retenido (+1); se suelta al salir.
-        let _keep = NonNull::new(block).map(|b| unsafe { CFRetained::from_raw(b) });
         if status != 0 {
             return Err(AudioReadError { status, needed });
         }
         let buffers = &list.buffers[..(list.count as usize).min(8)];
-        let Some(first) = buffers.first() else { return Ok(None) };
+        let Some(first) = buffers.first() else {
+            return Ok(None);
+        };
 
         // Cada buffer como slice de `T`, con como mucho `max` elementos (`None`
         // si no hay datos o, pese a `ALIGN`, no están alineados).
@@ -276,7 +303,10 @@ impl SampleBufferExt for CMSampleBuffer {
 
         if is_float && bits == 32 {
             if planar && buffers.len() >= 2 && !buffers[1].mData.is_null() {
-                let (Some(left), Some(right)) = (slice::<f32>(first, frames), slice::<f32>(&buffers[1], frames)) else {
+                let (Some(left), Some(right)) = (
+                    slice::<f32>(first, frames),
+                    slice::<f32>(&buffers[1], frames),
+                ) else {
                     return Ok(None);
                 };
                 let frames = left.len().min(right.len());
@@ -284,13 +314,17 @@ impl SampleBufferExt for CMSampleBuffer {
                 return Ok(Some(f(AudioPcm { frames, rate, data })));
             }
             let ch = if planar { 1 } else { channels.max(1) };
-            let Some(data) = slice::<f32>(first, frames.saturating_mul(ch)) else { return Ok(None) };
+            let Some(data) = slice::<f32>(first, frames.saturating_mul(ch)) else {
+                return Ok(None);
+            };
             let frames = data.len() / ch;
             let data = Pcm::F32Interleaved(&data[..frames * ch], ch);
             Ok(Some(f(AudioPcm { frames, rate, data })))
         } else if is_int && bits == 16 {
             let ch = if planar { 1 } else { channels.max(1) };
-            let Some(data) = slice::<i16>(first, frames.saturating_mul(ch)) else { return Ok(None) };
+            let Some(data) = slice::<i16>(first, frames.saturating_mul(ch)) else {
+                return Ok(None);
+            };
             let frames = data.len() / ch;
             let data = Pcm::I16Interleaved(&data[..frames * ch], ch);
             Ok(Some(f(AudioPcm { frames, rate, data })))
@@ -302,7 +336,9 @@ impl SampleBufferExt for CMSampleBuffer {
 
 /// Copia `len` bytes desde el principio del bloque a `dst`.
 fn copy_block(block: &CMBlockBuffer, dst: *mut c_void, len: usize) -> bool {
-    let Some(dst) = NonNull::new(dst) else { return len == 0 };
+    let Some(dst) = NonNull::new(dst) else {
+        return len == 0;
+    };
     // SAFETY: bloque válido; sólo lee.
     if len > unsafe { block.data_length() } {
         return false;

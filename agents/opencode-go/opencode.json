@@ -1,0 +1,6 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode-go/muse-ember-1.1-free",
+  "small_model": "opencode-go/muse-ember-1.1-free",
+  "instructions": ["AGENTS.md", "agents/opencode-go/README.md"]
+}

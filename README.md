@@ -10,11 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/midudev/midulive/releases/latest"><b>Download for macOS</b></a>
+  <a href="https://github.com/iberi22/midulive-AgentFirst/releases/latest"><b>Download for macOS & Windows</b></a>
   &nbsp;·&nbsp;
   <a href="docs/GUIDE.md">Guide</a>
   &nbsp;·&nbsp;
   <a href="docs/DEVELOPMENT.md">Build from source</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/iberi22/midulive-AgentFirst/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/iberi22/midulive-AgentFirst/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-blue.svg"></a>
 </p>
 
 <p align="center">
@@ -23,13 +28,15 @@
 
 ## Features
 
-- **Multistream** to YouTube, Twitch, Kick, Instagram, TikTok, X or any RTMP server. Encoded once, sent everywhere; a dropped destination reconnects on its own.
+- **Multistream** to YouTube, Twitch, Kick, Instagram, TikTok, X, Facebook or any RTMP server. Encoded once, sent everywhere; a dropped destination reconnects on its own.
+- **Windows** (this fork): native capture/encoding and one-click import of your OBS Studio configuration — see the [Windows guide](docs/WINDOWS.md). The [agent contract](docs/AGENT.md) lets AI agents configure and operate the stream through CLI commands and scripts (OpenCode Go, no MCP).
 - **Horizontal and vertical at the same time**: a second 9:16 canvas with its own layout for TikTok, Instagram and YouTube Shorts.
 - **Twitch and YouTube built in**: sign in and the stream key sets itself. Both chats in one panel, stream title and category without leaving the app, Twitch Enhanced Broadcasting.
 - **Sources**: screen, window, camera, mic, images, video, text, countdowns, web pages and on-screen chat.
 - **Camera background removal** without a green screen, on the Neural Engine.
 - **Recording** to MP4 straight from the stream, no second encode. The file stays playable even if your Mac loses power.
 - **Built for long streams**: adaptive bitrate when your upload struggles, and cameras, mics and captures that recover by themselves.
+- **Updates itself**: when a new version is out, an **Update** button shows up in the title bar. One click downloads it, checks it's signed and notarized, and restarts Midulive on it, showing what's new since the version you had. Never in the middle of a stream.
 - In **English and Spanish**.
 
 ## Light by design
@@ -49,11 +56,40 @@ Video never touches the CPU: capture, compositing (Metal), preview and hardware 
 
 ## Install
 
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask midudev/tap/midulive
+```
+
+Or by hand:
+
 1. Download the latest `Midulive-…-macos-arm64.zip` from [Releases](https://github.com/midudev/midulive/releases/latest).
 2. Unzip it and move **Midulive** to Applications.
 3. Open it, add your stream keys in **Settings → Stream** (`⌘,`) and hold **Start Streaming**.
 
 Requires macOS 14 or later on Apple Silicon.
+
+### Windows
+
+Download `Midulive-<version>-windows-x64.zip` from this fork's
+[Releases](https://github.com/iberi22/midulive-AgentFirst/releases), unzip it
+anywhere and run `midulive.exe`. Fork builds are unsigned for now, so
+SmartScreen may warn on first launch (**More info → Run anyway**).
+
+Then import your OBS setup from PowerShell (close OBS first; `--dry-run`
+writes nothing and produces a redacted JSON report):
+
+```powershell
+.\midulive.exe import-obs --profile <obs-profile> --scene-collection "<collection>" --dry-run --report .\obs-report.json
+```
+
+See the [Windows guide](docs/WINDOWS.md) for requirements (WebView2, GPU
+encoders, HEVC notes) and troubleshooting. The upstream one-liner
+(`scripts/install.ps1` against midudev releases) targets upstream builds;
+this fork's automated installer is tracked in [TODO.md](TODO.md) Phase 5.
+
+Requires Windows 10 version 2004 or later, 64-bit.
 
 ## Build from source
 
@@ -63,6 +99,11 @@ cargo run --release
 ```
 
 Signing in to Twitch or YouTube needs your own app credentials in `.env.local`: see [Development](docs/DEVELOPMENT.md#platform-credentials).
+
+> **This fork builds in the cloud only.** Contributions compile and test on
+> GitHub Actions (Windows + macOS) — never `cargo build` on your machine.
+> See [CONTRIBUTING.md](CONTRIBUTING.md), the phase plan in
+> [TODO.md](TODO.md), and [CHANGELOG.md](CHANGELOG.md).
 
 ## Thanks
 

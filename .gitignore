@@ -2,3 +2,9 @@ target
 dist
 .env.local
 .DS_Store
+.cloudflare/
+# Secretos y reportes de importación OBS: nunca versionar
+*.pre-obs-*.json
+config.json.pre-obs-*
+service.json
+obs-report.json
