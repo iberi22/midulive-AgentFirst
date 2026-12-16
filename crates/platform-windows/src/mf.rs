@@ -1290,7 +1290,13 @@ mod tests {
     /// so only hardware streams carry them.
     #[test]
     fn hardware_h264_streams_say_they_are_bt709_limited_range() {
-        if let Some((_, out)) = encode_ten(false, true) {
+        if let Some((hardware, out)) = encode_ten(false, true) {
+            if !hardware {
+                // Sin encoder hardware la cadena cae al software, que no
+                // escribe la descripción de color: nada que verificar.
+                eprintln!("skipped: software fallback encoder used");
+                return;
+            }
             assert_eq!(h264_colour(&out[0].data), Some((0, 1, 1, 1)));
         }
     }
