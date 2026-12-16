@@ -2722,7 +2722,7 @@ mod tests {
         let report = report_json(&result).to_string();
         assert!(!report.contains("live_twitch_key"), "{report}");
         assert!(!report.contains("yt-key"), "{report}");
-        assert!(report.contains("\"key_present\": false"), "{report}");
+        assert!(report.contains("\"key_present\":false"), "{report}");
 
         let err = import_with_options(
             &dir,
