@@ -2056,7 +2056,7 @@ pub fn use_test_dir(dir: PathBuf) {
 
 /// Migrates legacy `Midulive` user config to `Kastro` by copying on first launch.
 /// Never deletes the legacy directory.
-fn migrate_legacy_config_dir(legacy_dir: &Path, target_dir: &Path) {
+fn migrate_legacy_config_dir(legacy_dir: &std::path::Path, target_dir: &std::path::Path) {
     let target_cfg = target_dir.join("config.json");
     let legacy_cfg = legacy_dir.join("config.json");
     if target_cfg.exists() || !legacy_cfg.exists() {
