@@ -16,6 +16,10 @@ on:
         description: "Ejecutar también la regresión macOS (tests)"
         type: boolean
         default: true
+      windows:
+        description: "Ejecutar el job de Windows"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -33,6 +37,7 @@ env:
 jobs:
   windows:
     name: windows (fmt+clippy+test+build)
+    if: github.event_name != 'workflow_dispatch' || inputs.windows == true
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
