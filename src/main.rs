@@ -53,7 +53,7 @@ fn main() {
     }
     // The command line modes print to the terminal that started them.
     #[cfg(windows)]
-    if std::env::args().any(|a| a == "--selftest" || a == "--import-obs") {
+    if std::env::args().any(|a| a == "--selftest" || a == "--import-obs" || a == "import-obs") {
         platform::process::attach_parent_console();
     }
     logging::init();
@@ -76,7 +76,7 @@ fn main() {
         logging::flush();
         std::process::exit(code);
     }
-    if flag(&args, "--import-obs") {
+    if flag(&args, "--import-obs") || args.get(1).is_some_and(|a| a == "import-obs") {
         std::process::exit(obs_import::cli(&args));
     }
     if flag(&args, "--selftest") {
