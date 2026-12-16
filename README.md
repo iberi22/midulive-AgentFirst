@@ -10,11 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/midudev/midulive/releases/latest"><b>Download for macOS</b></a>
+  <a href="https://github.com/iberi22/midulive-AgentFirst/releases/latest"><b>Download for macOS & Windows</b></a>
   &nbsp;·&nbsp;
   <a href="docs/GUIDE.md">Guide</a>
   &nbsp;·&nbsp;
   <a href="docs/DEVELOPMENT.md">Build from source</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/iberi22/midulive-AgentFirst/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/iberi22/midulive-AgentFirst/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-blue.svg"></a>
 </p>
 
 <p align="center">
@@ -24,6 +29,7 @@
 ## Features
 
 - **Multistream** to YouTube, Twitch, Kick, Instagram, TikTok, X, Facebook or any RTMP server. Encoded once, sent everywhere; a dropped destination reconnects on its own.
+- **Windows** (this fork): native capture/encoding and one-click import of your OBS Studio configuration — see the [Windows guide](docs/WINDOWS.md). The [agent contract](docs/AGENT.md) lets AI agents configure and operate the stream through CLI commands and scripts (OpenCode Go, no MCP).
 - **Horizontal and vertical at the same time**: a second 9:16 canvas with its own layout for TikTok, Instagram and YouTube Shorts.
 - **Twitch and YouTube built in**: sign in and the stream key sets itself. Both chats in one panel, stream title and category without leaving the app, Twitch Enhanced Broadcasting.
 - **Sources**: screen, window, camera, mic, images, video, text, countdowns, web pages and on-screen chat.
@@ -66,13 +72,22 @@ Requires macOS 14 or later on Apple Silicon.
 
 ### Windows
 
-In PowerShell:
+Download `Midulive-<version>-windows-x64.zip` from this fork's
+[Releases](https://github.com/iberi22/midulive-AgentFirst/releases), unzip it
+anywhere and run `midulive.exe`. Fork builds are unsigned for now, so
+SmartScreen may warn on first launch (**More info → Run anyway**).
+
+Then import your OBS setup from PowerShell (close OBS first; `--dry-run`
+writes nothing and produces a redacted JSON report):
 
 ```powershell
-irm https://raw.githubusercontent.com/midudev/midulive/main/scripts/install.ps1 | iex
+.\midulive.exe import-obs --profile <obs-profile> --scene-collection "<collection>" --dry-run --report .\obs-report.json
 ```
 
-It installs the latest release in your user folder, with no administrator rights, and adds Midulive to the Start menu. Run it again to update; signed releases also update from the **Update** button, like on macOS. Uninstall it from **Settings → Apps**.
+See the [Windows guide](docs/WINDOWS.md) for requirements (WebView2, GPU
+encoders, HEVC notes) and troubleshooting. The upstream one-liner
+(`scripts/install.ps1` against midudev releases) targets upstream builds;
+this fork's automated installer is tracked in [TODO.md](TODO.md) Phase 5.
 
 Requires Windows 10 version 2004 or later, 64-bit.
 
@@ -84,6 +99,11 @@ cargo run --release
 ```
 
 Signing in to Twitch or YouTube needs your own app credentials in `.env.local`: see [Development](docs/DEVELOPMENT.md#platform-credentials).
+
+> **This fork builds in the cloud only.** Contributions compile and test on
+> GitHub Actions (Windows + macOS) — never `cargo build` on your machine.
+> See [CONTRIBUTING.md](CONTRIBUTING.md), the phase plan in
+> [TODO.md](TODO.md), and [CHANGELOG.md](CHANGELOG.md).
 
 ## Thanks
 

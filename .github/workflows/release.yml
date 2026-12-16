@@ -1,0 +1,131 @@
+name: Release
+
+# Publica builds para macOS y Windows desde la nube (nada se compila en local).
+# Disparo: push de tag vX.Y.Z, o manual con `version` (debe coincidir con Cargo.toml).
+# `dry_run` compila y sube artefactos sin crear la release.
+# Antes de publicar una versión pública: nombre/icono propios del fork
+# (ver TRADEMARKS.md) y secreto MIDULIVE_TWITCH_CLIENT_ID en el repo.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag a publicar (ej. v0.4.0); debe coincidir con Cargo.toml"
+        type: string
+        required: true
+      dry_run:
+        description: "Compilar y subir artefactos sin crear la release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "release-${{ inputs.version || github.ref_name }}"
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  MIDULIVE_TWITCH_CLIENT_ID: ${{ secrets.MIDULIVE_TWITCH_CLIENT_ID }}
+  MIDULIVE_YOUTUBE_CLIENT_ID: ${{ secrets.MIDULIVE_YOUTUBE_CLIENT_ID }}
+  MIDULIVE_YOUTUBE_CLIENT_SECRET: ${{ secrets.MIDULIVE_YOUTUBE_CLIENT_SECRET }}
+
+jobs:
+  release-macos:
+    name: release macos
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-macos
+      - name: Compilar y empaquetar (.app firmada ad-hoc si no hay Developer ID)
+        run: bash scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-${{ github.ref_name }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+  release-windows:
+    name: release windows
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-windows
+      - name: Compilar y empaquetar (exe + zip + sha256)
+        shell: pwsh
+        run: ./scripts/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ github.ref_name }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    if: inputs.dry_run != true
+    needs: [release-macos, release-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Crear release en GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION="${{ github.ref_name }}"
+          fi
+          CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "v$CARGO_VERSION" != "$VERSION" ]; then
+            echo "La versión $VERSION no coincide con Cargo.toml (v$CARGO_VERSION). Bumpéalo primero (scripts/release.sh)." >&2
+            exit 1
+          fi
+          PREV=$(git tag --sort=-v:refname | grep -v "^$VERSION\$" | head -1 || true)
+          if [ -n "$PREV" ]; then
+            git log --no-merges --pretty="- %s" "$PREV..HEAD" > release-notes.md
+          else
+            git log --no-merges --pretty="- %s" HEAD > release-notes.md
+          fi
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "La release $VERSION ya existe; se suben los artefactos."
+            gh release upload "$VERSION" dist/*.zip dist/*.zip.sha256 --clobber
+          else
+            gh release create "$VERSION" dist/*.zip dist/*.zip.sha256 \
+              --title "Midulive $VERSION" --notes-file release-notes.md
+          fi
