@@ -24,7 +24,7 @@ Design rules:
 ## Implemented: OBS import
 
 ```
-midulive [--]import-obs [--obs-dir <dir>] [--profile <name|path>]
+kastro [--]import-obs [--obs-dir <dir>] [--profile <name|path>]
          [--scene-collection <name|path>] [--scene <name>]
          [--dry-run] [--force] [--no-secrets] [--json] [--report <path>] [--out-config <path>]
 ```
@@ -35,12 +35,12 @@ midulive [--]import-obs [--obs-dir <dir>] [--profile <name|path>]
 - `--json` prints the report to stdout instead of the human report.
 - Without `--dry-run`, the live config is backed up to
   `config.json.pre-obs-<timestamp>` before saving. Refuses to run while another
-  Midulive instance is open unless `--dry-run` or `--force`.
+  Kastro instance is open unless `--dry-run` or `--force`.
 
 ## Implemented: diagnostics
 
 ```
-midulive --selftest [--list] [--secs N] [--software] [--hevc] [rtmp://...]
+kastro --selftest [--list] [--secs N] [--software] [--hevc] [rtmp://...]
 ```
 
 Headless end-to-end check (composes, encodes, records, can emit to a local

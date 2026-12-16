@@ -1988,7 +1988,7 @@ impl Shell {
         self.close_state = CloseState::Confirming;
         let answer = window.prompt(
             PromptLevel::Warning,
-            tr("¿Quieres salir de Midulive?", "Quit Midulive?"),
+            tr("¿Quieres salir de Kastro?", "Quit Kastro?"),
             Some(detail),
             &[
                 PromptButton::cancel(tr("Cancelar", "Cancel")),
@@ -2129,7 +2129,7 @@ impl Render for Shell {
                 .bg(cx.theme().background)
                 .items_center()
                 .justify_center()
-                .child(tr("Cerrando Midulive…", "Closing Midulive…"))
+                .child(tr("Cerrando Kastro…", "Closing Kastro…"))
                 .into_any_element();
         }
         let main = &self.main;
@@ -2403,7 +2403,7 @@ impl Render for TopBar {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().font_bold().text_sm().child("Midulive"))
+                    .child(div().font_bold().text_sm().child("Kastro"))
                     .child(
                         div()
                             .text_color(theme.muted_foreground)
@@ -3758,8 +3758,8 @@ pub fn preflight_problems(
     } else if audio.mic_enabled && !mic_live {
         problems.push(
             tr(
-                "El micrófono no recibe señal: revisa que esté conectado y que Midulive tenga permiso.",
-                "The microphone has no signal: check that it's connected and that Midulive has permission.",
+                "El micrófono no recibe señal: revisa que esté conectado y que Kastro tenga permiso.",
+                "The microphone has no signal: check that it's connected and that Kastro has permission.",
             )
             .into(),
         );
@@ -4560,13 +4560,13 @@ impl Dock {
                     .truncate()
                     .child(if cfg!(windows) {
                         tr(
-                            "Todo lo que suena en el equipo (excepto Midulive)",
-                            "Everything playing on this PC (except Midulive)",
+                            "Todo lo que suena en el equipo (excepto Kastro)",
+                            "Everything playing on this PC (except Kastro)",
                         )
                     } else {
                         tr(
-                            "Todo lo que suena en el Mac (excepto Midulive)",
-                            "Everything playing on the Mac (except Midulive)",
+                            "Todo lo que suena en el Mac (excepto Kastro)",
+                            "Everything playing on the Mac (except Kastro)",
                         )
                     })
                     .into_any_element(),

@@ -1,10 +1,10 @@
-# Installs or updates Midulive on Windows from the latest GitHub release:
+# Installs or updates Kastro on Windows from the latest GitHub release:
 #
-#   irm https://raw.githubusercontent.com/midudev/midulive/main/scripts/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/iberi22/midulive-AgentFirst/main/scripts/install.ps1 | iex
 #
-# The app goes to %LOCALAPPDATA%\Programs\Midulive, with a Start menu shortcut and
+# The app goes to %LOCALAPPDATA%\Programs\Kastro, with a Start menu shortcut and
 # an entry in Settings > Apps to uninstall it. No administrator rights needed.
-# MIDULIVE_REPO (owner/name) installs from another repository's releases.
+# KASTRO_REPO (or MIDULIVE_REPO) installs from another repository's releases.
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -20,28 +20,28 @@ function Get-Sha256($path) {
 # the installer then refuses a midulive.exe that the certificate didn't sign.
 $publisher = ''
 
-function Install-Midulive {
-    $repo = if ($env:MIDULIVE_REPO) { $env:MIDULIVE_REPO } else { 'midudev/midulive' }
-    if (-not [Environment]::Is64BitOperatingSystem) { throw 'Midulive needs 64-bit Windows.' }
-    if ([Environment]::OSVersion.Version.Build -lt 19041) { throw 'Midulive needs Windows 10 2004 or later.' }
+function Install-Kastro {
+    $repo = if ($env:KASTRO_REPO) { $env:KASTRO_REPO } elseif ($env:MIDULIVE_REPO) { $env:MIDULIVE_REPO } else { 'iberi22/midulive-AgentFirst' }
+    if (-not [Environment]::Is64BitOperatingSystem) { throw 'Kastro needs 64-bit Windows.' }
+    if ([Environment]::OSVersion.Version.Build -lt 19041) { throw 'Kastro needs Windows 10 2004 or later.' }
 
-    $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers @{ 'User-Agent' = 'midulive-installer' }
-    $zipAsset = $release.assets | Where-Object { $_.name -like 'Midulive-*-windows-x64.zip' } | Select-Object -First 1
+    $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers @{ 'User-Agent' = 'kastro-installer' }
+    $zipAsset = $release.assets | Where-Object { $_.name -like 'Kastro-*-windows-x64.zip' } | Select-Object -First 1
     if (-not $zipAsset) { throw "The latest release of $repo ($($release.tag_name)) has no Windows build." }
     $sumAsset = $release.assets | Where-Object { $_.name -eq "$($zipAsset.name).sha256" } | Select-Object -First 1
     if (-not $sumAsset) { throw "The release has no checksum for $($zipAsset.name)." }
 
-    $dir = Join-Path $env:LOCALAPPDATA 'Programs\Midulive'
-    $exe = Join-Path $dir 'midulive.exe'
-    if (Get-Process midulive -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) {
-        throw 'Close Midulive and run the installer again.'
+    $dir = Join-Path $env:LOCALAPPDATA 'Programs\Kastro'
+    $exe = Join-Path $dir 'kastro.exe'
+    if (Get-Process kastro -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) {
+        throw 'Close Kastro and run the installer again.'
     }
 
-    $temp = Join-Path ([IO.Path]::GetTempPath()) ("midulive-" + [Guid]::NewGuid())
+    $temp = Join-Path ([IO.Path]::GetTempPath()) ("kastro-" + [Guid]::NewGuid())
     $keep = $false
     New-Item -ItemType Directory $temp | Out-Null
     try {
-        Write-Host "Downloading Midulive $($release.tag_name)..."
+        Write-Host "Downloading Kastro $($release.tag_name)..."
         $zip = Join-Path $temp $zipAsset.name
         Invoke-WebRequest $zipAsset.browser_download_url -OutFile $zip -UseBasicParsing
         $expected = ((Invoke-RestMethod $sumAsset.browser_download_url) -split '\s+')[0].Trim().ToLowerInvariant()
@@ -51,8 +51,8 @@ function Install-Midulive {
         $unpacked = Join-Path $temp 'app'
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
-        $unpackedExe = Join-Path $unpacked 'midulive.exe'
-        if (-not (Test-Path $unpackedExe)) { throw 'The package has no midulive.exe.' }
+        $unpackedExe = Join-Path $unpacked 'kastro.exe'
+        if (-not (Test-Path $unpackedExe)) { throw 'The package has no kastro.exe.' }
         if ($publisher) {
             # midulive.exe and every other .exe or .dll in the package: a DLL next to
             # it would load into the app too. The package only ships midulive.exe, so
@@ -78,7 +78,7 @@ function Install-Midulive {
                 try { Move-Item $previous $dir -ErrorAction Stop }
                 catch {
                     $keep = $true
-                    throw "Midulive could not be updated ($($failure.Exception.Message)); the previous version is in $previous."
+                    throw "Kastro could not be updated ($($failure.Exception.Message)); the previous version is in $previous."
                 }
             }
             throw $failure
@@ -87,7 +87,7 @@ function Install-Midulive {
         if (-not $keep) { Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
-    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Midulive.lnk'
+    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kastro.lnk'
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
     $link.TargetPath = $exe
     $link.WorkingDirectory = $dir
@@ -96,12 +96,12 @@ function Install-Midulive {
     # Uninstall: Settings > Apps runs this script, which removes everything above
     # (the settings and the log in %APPDATA% and %LOCALAPPDATA% stay).
     $uninstall = Join-Path $dir 'uninstall.ps1'
-    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Midulive'
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Kastro'
     $quoted = { param($path) $path.Replace("'", "''") }
     @"
 `$ErrorActionPreference = 'Stop'
-if (Get-Process midulive -ErrorAction SilentlyContinue | Where-Object { `$_.Path -eq '$(& $quoted $exe)' }) {
-    throw 'Close Midulive before uninstalling it.'
+if (Get-Process kastro -ErrorAction SilentlyContinue | Where-Object { `$_.Path -eq '$(& $quoted $exe)' }) {
+    throw 'Close Kastro before uninstalling it.'
 }
 Remove-Item '$(& $quoted $shortcut)' -Force -ErrorAction SilentlyContinue
 Set-Location `$env:TEMP
@@ -111,9 +111,9 @@ Remove-Item '$key' -Recurse -Force -ErrorAction SilentlyContinue
 
     New-Item $key -Force | Out-Null
     $values = @{
-        DisplayName     = 'Midulive'
+        DisplayName     = 'Kastro'
         DisplayVersion  = $release.tag_name.TrimStart('v')
-        Publisher       = 'midudev'
+        Publisher       = 'iberi22'
         DisplayIcon     = $exe
         InstallLocation = $dir
         UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$uninstall`""
@@ -122,7 +122,7 @@ Remove-Item '$key' -Recurse -Force -ErrorAction SilentlyContinue
     Set-ItemProperty $key -Name NoModify -Value 1 -Type DWord
     Set-ItemProperty $key -Name NoRepair -Value 1 -Type DWord
 
-    Write-Host "Midulive $($release.tag_name) is installed. Open it from the Start menu."
+    Write-Host "Kastro $($release.tag_name) is installed. Open it from the Start menu."
 }
 
-Install-Midulive
+Install-Kastro

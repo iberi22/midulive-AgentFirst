@@ -16,8 +16,8 @@ set -eu
 cd "$(dirname "$0")/.."
 
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-APP=dist/Midulive.app
-ZIP="dist/Midulive-$VERSION-macos-arm64.zip"
+APP=dist/Kastro.app
+ZIP="dist/Kastro-$VERSION-macos-arm64.zip"
 NOTES=dist/release-notes.md
 
 # Sin Client ID de Twitch la app publicada no podría iniciar sesión en Twitch.
@@ -74,7 +74,7 @@ section() {
 section feat "New"
 section fix "Fixes"
 section perf "Performance"
-printf '## Install\n\nUnzip and move **Midulive** to Applications, or install it with Homebrew:\n\n```sh\nbrew install --cask midudev/tap/midulive\n```\n\nRequires macOS 14 or later on Apple Silicon.\n' >> "$NOTES"
+printf '## Install\n\nUnzip and move **Kastro** to Applications.\n\nRequires macOS 14 or later on Apple Silicon.\n' >> "$NOTES"
 
 echo "Paquete: $ZIP"
 echo "Notas: $NOTES"

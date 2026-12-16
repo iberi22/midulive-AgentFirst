@@ -6,8 +6,8 @@ Requires macOS 14 or later and stable Rust.
 cargo run --release          # run
 cargo fast                   # incremental development build, then run ./target/debug/midulive
 cargo test                   # tests, including UI tests in a headless window (run them in debug)
-./scripts/bundle.sh          # build dist/Midulive.app, sign it and install it in /Applications
-./scripts/make-icon.py       # regenerate the pixel-art icon (resources/AppIcon.icns)
+./scripts/bundle.sh          # build dist/Kastro.app, sign it and install it in /Applications
+./scripts/make-icon.py       # regenerate icon assets from resources/icon.svg (AppIcon.ico, AppIcon.icns, docs/icon.png)
 ./scripts/licenses.sh        # regenerate THIRD_PARTY_LICENSES.md after changing dependencies
 ./scripts/release.sh 0.2.0   # publish a release (see below)
 ```
@@ -18,20 +18,36 @@ cargo test                   # tests, including UI tests in a headless window (r
 
 ## Platform credentials
 
-Twitch and YouTube sign-in need OAuth apps of your own. They are not in the code, so a fork can't present itself as this app. Put them in `.env.local` (ignored by git); `build.rs` embeds them at compile time:
+Twitch and YouTube sign-in require your own OAuth apps. No credentials are committed to the repository so every fork uses its own identity (see [TRADEMARKS.md](../TRADEMARKS.md)).
+
+### Build-time / GitHub Actions secrets
+
+Configure these secrets in your fork's GitHub Actions settings (or in `.env.local`, ignored by git) so `build.rs` embeds them at compile time:
 
 ```sh
-MIDULIVE_TWITCH_CLIENT_ID=...
-MIDULIVE_YOUTUBE_CLIENT_ID=...
-MIDULIVE_YOUTUBE_CLIENT_SECRET=...
+MIDULIVE_TWITCH_CLIENT_ID=<your-twitch-public-client-id>
+MIDULIVE_YOUTUBE_CLIENT_ID=<your-youtube-desktop-client-id>
+MIDULIVE_YOUTUBE_CLIENT_SECRET=<your-youtube-desktop-client-secret>
 ```
 
-Environment variables with the same names work too, at build time or at run time. If you create `.env.local` after a build, `touch build.rs`.
+> **Never commit real client secrets, OAuth tokens, or stream keys to the repository.**
 
-A build without them asks for them in Settings → Stream: paste the Twitch Client ID or the YouTube OAuth client in the destination's details.
+Set them for this fork's CI/release workflows via `gh`:
 
-- **Twitch**: register an app at [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) with client type **Public** (`http://localhost` works as redirect URL). Sign-in uses the OAuth device code flow.
-- **YouTube**: create an OAuth client of type **Desktop app** in [Google Cloud Console](https://console.cloud.google.com/apis/credentials), enable **YouTube Data API v3** and add your account as a test user. The secret of a desktop client is not confidential. It can also be set in **Settings → Stream**. The live chat is polled (5 quota units per request, 10,000 a day by default): every 4 s while busy, up to 12 s when quiet.
+```sh
+gh secret set MIDULIVE_TWITCH_CLIENT_ID -R iberi22/midulive-AgentFirst
+gh secret set MIDULIVE_YOUTUBE_CLIENT_ID -R iberi22/midulive-AgentFirst
+gh secret set MIDULIVE_YOUTUBE_CLIENT_SECRET -R iberi22/midulive-AgentFirst
+```
+
+Environment variables with the same names work at build time or run time. If you create `.env.local` after a build, `touch build.rs`.
+
+A build without embedded credentials still works: users can paste their own Twitch Client ID or YouTube OAuth client directly in **Settings → Stream**.
+
+### Registering your own OAuth apps
+
+- **Twitch**: register an app at [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) with client type **Public** (`http://localhost` works as redirect URL). Sign-in uses the OAuth device code flow (no client secret needed).
+- **YouTube**: create an OAuth client of type **Desktop app** in [Google Cloud Console](https://console.cloud.google.com/apis/credentials), enable **YouTube Data API v3**, and add your account as a test user (or publish the app for general users). Desktop client credentials can also be set in **Settings → Stream**. Live chat is polled (5 quota units per request, 10,000/day default): every 4 s while busy, up to 12 s when quiet.
 
 ## Releases
 
@@ -88,7 +104,7 @@ cd web && npx cf deploy .   # set CLOUDFLARE_ACCOUNT_ID if your login has severa
 
 ## Diagnostics
 
-The app logs to `~/Library/Logs/Midulive/midulive.log` (`MIDULIVE_LOG_DIR` to change it): streams starting and stopping, every destination's connections and reconnections, adaptive bitrate changes, devices and captures that reopen, and the exact thread and location of a crash. `MIDULIVE_CONFIG_DIR` uses an alternative settings folder.
+The app logs to `~/Library/Logs/Kastro/kastro.log` on macOS or `%LOCALAPPDATA%\Kastro\Logs\kastro.log` on Windows (`KASTRO_LOG_DIR`, or `MIDULIVE_LOG_DIR` as a backwards-compatible alias): streams starting and stopping, every destination's connections and reconnections, adaptive bitrate changes, devices and captures that reopen, and the exact thread and location of a crash. `KASTRO_CONFIG_DIR` (or `MIDULIVE_CONFIG_DIR`) uses an alternative settings folder. On first launch without an existing `Kastro` config, legacy `Midulive/config.json` is copied automatically without deleting the old folder.
 
 `MIDULIVE_UPDATE_FROM=0.1.0` makes the app look for updates as if it were that version, to rehearse an update against the latest release.
 

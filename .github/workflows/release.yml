@@ -127,5 +127,5 @@ jobs:
             gh release upload "$VERSION" dist/*.zip dist/*.zip.sha256 --clobber
           else
             gh release create "$VERSION" dist/*.zip dist/*.zip.sha256 \
-              --title "Midulive $VERSION" --notes-file release-notes.md
+              --title "Kastro $VERSION" --notes-file release-notes.md
           fi

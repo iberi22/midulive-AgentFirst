@@ -1,4 +1,4 @@
-# Midulive on Windows
+# Kastro on Windows
 
 This fork builds and publishes Windows binaries from GitHub Actions. Nothing
 needs to be compiled on your machine.
@@ -9,7 +9,7 @@ needs to be compiled on your machine.
 - Microsoft Edge WebView2 runtime (preinstalled on Windows 11; the bootstrapper
   is included by the installer when needed).
 - For hardware encoding: an NVIDIA (NVENC), AMD (AMF) or Intel (QSV) GPU with
-  up-to-date drivers. Without one, Midulive falls back to the software
+  up-to-date drivers. Without one, Kastro falls back to the software
   Media Foundation encoder (CPU).
 - HEVC recording/streaming needs a GPU HEVC encoder or the optional
   "HEVC Video Extensions" feature. Without HEVC, recording gracefully falls
@@ -17,10 +17,10 @@ needs to be compiled on your machine.
 
 ## Install
 
-1. Download `Midulive-<version>-windows-x64.zip` from
+1. Download `Kastro-<version>-windows-x64.zip` from
    [Releases](https://github.com/iberi22/midulive-AgentFirst/releases).
-2. Unzip it anywhere (e.g. `%LOCALAPPDATA%\Programs\Midulive`) and run
-   `midulive.exe`.
+2. Unzip it anywhere (e.g. `%LOCALAPPDATA%\Programs\Kastro`) and run
+   `kastro.exe`.
 3. Because this fork's binaries are not Authenticode-signed yet, Windows
    SmartScreen may warn on first launch: choose **More info → Run anyway**.
 
@@ -34,7 +34,7 @@ Close OBS first (it rewrites its config on exit), then preview the import —
 this writes nothing:
 
 ```powershell
-midulive.exe import-obs --profile <obs-profile> --scene-collection "<collection>" --dry-run --report .\obs-report.json
+kastro.exe import-obs --profile <obs-profile> --scene-collection "<collection>" --dry-run --report .\obs-report.json
 ```
 
 The redacted JSON report lists the imported video/output, destinations (only
@@ -61,5 +61,6 @@ be re-picked, cameras not currently connected).
 | A window source is empty | Windows capture needs the window to exist (minimized windows are not captured); re-pick it. |
 | SmartScreen warning | Unsigned build; see Install step 3. Signing is planned (Azure Trusted Signing). |
 
-Logs are written to `%LOCALAPPDATA%\Midulive\logs\midulive.log`. Never paste
-stream keys or tokens when sharing logs or reports.
+Logs are written to `%LOCALAPPDATA%\Kastro\Logs\kastro.log` (override with
+`KASTRO_LOG_DIR` or legacy `MIDULIVE_LOG_DIR`). Never paste stream keys or
+tokens when sharing logs or reports.

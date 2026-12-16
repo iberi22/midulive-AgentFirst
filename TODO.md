@@ -89,7 +89,8 @@ Principio: **un solo proceso dueño del Engine** (GUI abierta o modo daemon head
 
 ## Fase 5 — Empaquetado y release Windows
 
-- [ ] `scripts/package-windows.ps1` en modo release (zip `Midulive-<versión>-windows-x64.zip` + `.sha256`; solo `midulive.exe` + licencias — sin ffmpeg sidecar)
+- [x] **Branding propio del fork (TRADEMARKS/NOTICE)**: nombre **Kastro** (`kastro.exe` / `Kastro.app`), bundle ID `io.github.iberi22.kastro`, icono SVG original (`resources/icon.svg` → `AppIcon.ico`, `AppIcon.icns`, `docs/icon.png` vía `scripts/make-icon.py`), crédito legal «Based on Midulive by midudev» en About, migración por copia de `Midulive/config.json` → `Kastro/config.json` sin borrar la carpeta vieja, documentación OAuth en `docs/DEVELOPMENT.md`.
+- [ ] `scripts/package-windows.ps1` en modo release (zip `Kastro-<versión>-windows-x64.zip` + `.sha256`; solo `kastro.exe` + licencias — sin ffmpeg sidecar)
 - [ ] Decisión instalador: portable zip + `install.ps1` por usuario (patrón Elegant, con rollback) vs Inno Setup `setup.exe` (patrón jonathan); incluir bootstrapper WebView2 Evergreen; manifiesto DPI `PerMonitorV2` + icono `.ico`
 - [ ] **`scripts/install-windows.ps1` (instalación agéntica)**: instala en `%LOCALAPPDATA%\Programs\Midulive`, añade al PATH de usuario, detecta OBS en `%APPDATA%\obs-studio`, ejecuta `configure-from-obs` (dry-run con reporte redactado y `-Apply` para importar de verdad), deja copia de `agents/opencode-go/` (config OpenCode Go lista para tus agentes) y verifica con `status --json`
 - [ ] `release.yml` a 3 jobs: `release-macos` + `release-windows` (solo suben artefactos) → `publish` (único con `contents: write`, crea la release una vez); mantener disparo `chore(release):`

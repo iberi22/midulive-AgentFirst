@@ -156,7 +156,7 @@ impl Updater {
                         Phase::Idle | Phase::Available | Phase::Failed(_)
                     )
                 {
-                    log::info!("Versión nueva disponible: Midulive {}", release.version);
+                    log::info!("Versión nueva disponible: Kastro {}", release.version);
                     self.release = Some(release);
                     self.phase = Phase::Available;
                     cx.notify();
@@ -169,8 +169,8 @@ impl Updater {
                         .unwrap_or_default();
                     self.toast(
                         Notification::info(trf!(
-                            "Midulive {version} está disponible. Pulsa «Actualizar», arriba a la derecha.",
-                            "Midulive {version} is available. Click “Update” at the top right."
+                            "Kastro {version} está disponible. Pulsa «Actualizar», arriba a la derecha.",
+                            "Kastro {version} is available. Click “Update” at the top right."
                         ))
                         .title(tr("Versión nueva", "New version")),
                         cx,
@@ -286,7 +286,7 @@ impl Updater {
             return self.fail(error, cx);
         }
         log::info!(
-            "Midulive {} lista: se instala al cerrar la app",
+            "Kastro {} lista: se instala al cerrar la app",
             release.version
         );
         self.phase = Phase::Installing;
@@ -295,7 +295,7 @@ impl Updater {
     }
 
     fn fail(&mut self, error: anyhow::Error, cx: &mut Context<Self>) {
-        log::warn!("No se pudo actualizar Midulive: {error:#}");
+        log::warn!("No se pudo actualizar Kastro: {error:#}");
         if let Some(app) = self.app.clone() {
             cx.background_spawn(async move { update::clean_leftovers(&app) })
                 .detach();
@@ -412,8 +412,8 @@ pub fn open_whats_new(changes: Rc<[Changes]>, from: Version, window: &mut Window
         return;
     };
     let title = trf!(
-        "Ya tienes Midulive {}",
-        "You're on Midulive {}",
+        "Ya tienes Kastro {}",
+        "You're on Kastro {}",
         newest.version
     );
     let lead = if changes.len() > 1 {
@@ -701,8 +701,8 @@ pub fn button(updater: &Entity<Updater>, live: bool, cx: &App) -> Option<AnyElem
         Phase::Available => (
             tr("Actualizar", "Update").into(),
             tr(
-                "Descarga la versión nueva y reinicia Midulive.",
-                "Downloads the new version and restarts Midulive.",
+                "Descarga la versión nueva y reinicia Kastro.",
+                "Downloads the new version and restarts Kastro.",
             )
             .into(),
             true,
@@ -710,8 +710,8 @@ pub fn button(updater: &Entity<Updater>, live: bool, cx: &App) -> Option<AnyElem
         Phase::Downloading(fraction) => (
             format!("{} %", (fraction * 100.).floor() as u32).into(),
             trf!(
-                "Descargando Midulive {version}…",
-                "Downloading Midulive {version}…"
+                "Descargando Kastro {version}…",
+                "Downloading Kastro {version}…"
             )
             .into(),
             false,
@@ -720,8 +720,8 @@ pub fn button(updater: &Entity<Updater>, live: bool, cx: &App) -> Option<AnyElem
         Phase::Ready(_) => (
             tr("Reiniciar", "Restart").into(),
             trf!(
-                "Reinicia Midulive en la versión {version}.",
-                "Restarts Midulive on version {version}."
+                "Reinicia Kastro en la versión {version}.",
+                "Restarts Kastro on version {version}."
             )
             .into(),
             true,
@@ -743,7 +743,7 @@ pub fn button(updater: &Entity<Updater>, live: bool, cx: &App) -> Option<AnyElem
     };
     let failed = matches!(u.phase, Phase::Failed(_));
     let color = if failed { palette::warn() } else { accent };
-    let mut tip = vec![trf!("Midulive {version}", "Midulive {version}")];
+    let mut tip = vec![trf!("Kastro {version}", "Kastro {version}")];
     tip.extend(highlights(&release.notes));
     if !hint.is_empty() {
         tip.push(String::new());

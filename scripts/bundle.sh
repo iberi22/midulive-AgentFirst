@@ -19,10 +19,10 @@ set -eu
 cd "$(dirname "$0")/.."
 SELF="$PWD/scripts/bundle.sh"
 
-APP=dist/Midulive.app
-DEST=/Applications/Midulive.app
+APP=dist/Kastro.app
+DEST=/Applications/Kastro.app
 PENDING_DIR=dist/pending
-PENDING=$PENDING_DIR/Midulive.app
+PENDING=$PENDING_DIR/Kastro.app
 WAITER_PID=$PENDING_DIR/waiter.pid
 INSTALLED=0 OPEN=10 NOTHING=11 # resultados de install_pending
 
@@ -30,7 +30,7 @@ INSTALLED=0 OPEN=10 NOTHING=11 # resultados de install_pending
 is_open() { ps -axo command= | grep -E "^$DEST/Contents/MacOS/" >/dev/null; }
 
 notify() {
-	osascript -e "display notification \"$1\" with title \"Midulive\"" >/dev/null 2>&1 || true
+	osascript -e "display notification \"$1\" with title \"Kastro\"" >/dev/null 2>&1 || true
 }
 
 # Todo lo que toca /Applications o dist/pending va bajo un candado: una instalación a mano y
@@ -63,7 +63,7 @@ stage_and_install() {
 	status=0
 	install_pending || status=$?
 	[ $status = $OPEN ] || return $status
-	echo "Midulive está abierta: la instalo en cuanto la cierres."
+	echo "Kastro está abierta: la instalo en cuanto la cierres."
 	start_waiter
 }
 
@@ -84,8 +84,8 @@ wait_and_install() {
 			locked install_pending || status=$?
 			case $status in
 			"$INSTALLED")
-				echo "[$(date '+%F %T')] instalada al cerrar Midulive"
-				notify "Nueva versión instalada: ya puedes abrir Midulive."
+				echo "[$(date '+%F %T')] instalada al cerrar Kastro"
+				notify "Nueva versión instalada: ya puedes abrir Kastro."
 				return 0 ;;
 			"$OPEN") ;;             # se reabrió justo ahora: a seguir esperando
 			"$NOTHING") return 0 ;; # ya la instaló otro
@@ -104,7 +104,7 @@ case "${1:-}" in
 	locked install_pending || status=$?
 	case $status in
 	"$INSTALLED" | "$NOTHING") exit 0 ;;
-	"$OPEN") echo "Midulive sigue abierta: no la instalo." >&2; exit 1 ;;
+	"$OPEN") echo "Kastro sigue abierta: no la instalo." >&2; exit 1 ;;
 	*) exit $status ;;
 	esac ;;
 esac
@@ -118,7 +118,7 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp target/release/midulive "$APP/Contents/MacOS/midulive"
+cp target/release/kastro "$APP/Contents/MacOS/kastro"
 cp resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 [ -f resources/AppIcon.icns ] && cp resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

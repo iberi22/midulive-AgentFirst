@@ -260,7 +260,7 @@ impl Render for SettingsNav {
                     .px_2()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(concat!("Midulive ", env!("CARGO_PKG_VERSION"))),
+                    .child(concat!("Kastro ", env!("CARGO_PKG_VERSION"))),
             )
     }
 }
@@ -884,9 +884,9 @@ fn twitch_block(
                 .child(Switch::new(("enhanced", ix)).small().checked(dest.enhanced).on_change(set_twitch(&main, id, TwitchOption::Enhanced))),
         )
         .child(hint(tr(
-            "Midulive codifica aquí las calidades que pide Twitch (en el Media Engine, sin CPU) y las envía juntas: \
+            "Kastro codifica aquí las calidades que pide Twitch (en el Media Engine, sin CPU) y las envía juntas: \
              tus espectadores eligen calidad sin depender de la transcodificación de Twitch.",
-            "Midulive encodes the qualities Twitch asks for here (on the Media Engine, no CPU) and sends them \
+            "Kastro encodes the qualities Twitch asks for here (on the Media Engine, no CPU) and sends them \
              together: your viewers pick a quality without relying on Twitch transcoding.",
         )))
         .when(dest.enhanced, |el| {
@@ -1619,13 +1619,13 @@ impl SettingsView {
                     tr("Audio del sistema", "System audio"),
                     Some(if cfg!(windows) {
                         tr(
-                            "Captura lo que suena en el equipo. El audio de Midulive se excluye.",
-                            "Captures what plays on this PC. Midulive's own audio is left out.",
+                            "Captura lo que suena en el equipo. El audio de Kastro se excluye.",
+                            "Captures what plays on this PC. Kastro's own audio is left out.",
                         )
                     } else {
                         tr(
-                            "Captura lo que suena en el Mac (requiere el permiso de grabación de pantalla). El audio de Midulive se excluye.",
-                            "Captures what plays on the Mac (needs the screen recording permission). Midulive's own audio is left out.",
+                            "Captura lo que suena en el Mac (requiere el permiso de grabación de pantalla). El audio de Kastro se excluye.",
+                            "Captures what plays on the Mac (needs the screen recording permission). Kastro's own audio is left out.",
                         )
                     }),
                     Switch::new("system-enabled").checked(audio.system_enabled).on_change(on(main, |m, on: &bool, _, cx| {
@@ -1932,8 +1932,8 @@ impl SettingsView {
                         el.child(
                             notice(
                                 tr(
-                                    "Falta el permiso de Accesibilidad: actívalo para Midulive en Ajustes del Sistema.",
-                                    "Accessibility permission missing: turn it on for Midulive in System Settings.",
+                                    "Falta el permiso de Accesibilidad: actívalo para Kastro en Ajustes del Sistema.",
+                                    "Accessibility permission missing: turn it on for Kastro in System Settings.",
                                 ),
                                 cx,
                             )

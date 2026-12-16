@@ -65,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: inputs.package || startsWith(github.ref_name, 'agent/')
         with:
-          name: midulive-windows-x64-${{ github.sha }}
+          name: kastro-windows-x64-${{ github.sha }}
           path: dist/*.zip
           retention-days: 7
           if-no-files-found: error

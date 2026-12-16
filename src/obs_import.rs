@@ -1929,7 +1929,7 @@ pub fn cli(args: &[String]) -> i32 {
     let json = crate::flag(args, "--json");
     if !dry_run && !crate::flag(args, "--force") && app_running() {
         eprintln!(
-            "Midulive está abierto: ciérralo antes de importar (al salir guarda su configuración y \
+            "Kastro está abierto: ciérralo antes de importar (al salir guarda su configuración y \
              sobrescribiría la importada). Usa --force para importar igualmente."
         );
         return 1;
@@ -2063,13 +2063,13 @@ fn report_json(result: &Import) -> Value {
     })
 }
 
-/// ¿Hay otra instancia de Midulive (la app, no esta orden) en marcha?
+/// ¿Hay otra instancia de Kastro (la app, no esta orden) en marcha?
 #[cfg(windows)]
 fn app_running() -> bool {
     let own = std::process::id().to_string();
-    // CSV sin cabecera: "midulive.exe","1234",...
+    // CSV sin cabecera: "kastro.exe","1234",...
     std::process::Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq midulive.exe", "/FO", "CSV", "/NH"])
+        .args(["/FI", "IMAGENAME eq kastro.exe", "/FO", "CSV", "/NH"])
         .output()
         .map(|out| {
             String::from_utf8_lossy(&out.stdout)
@@ -2084,7 +2084,7 @@ fn app_running() -> bool {
 fn app_running() -> bool {
     let own = std::process::id().to_string();
     std::process::Command::new("pgrep")
-        .args(["-x", "midulive"])
+        .args(["-x", "kastro"])
         .output()
         .map(|out| {
             String::from_utf8_lossy(&out.stdout)

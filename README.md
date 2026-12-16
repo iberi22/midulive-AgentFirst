@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" height="128" alt="Midulive icon">
+  <img src="docs/icon.png" width="128" height="128" alt="Kastro icon">
 </p>
 
-<h1 align="center">Midulive</h1>
+<h1 align="center">Kastro</h1>
 
 <p align="center">
-  <b>Go live everywhere at once. Native on macOS, light on your Mac.</b><br>
-  A native alternative to OBS, written in Rust.
+  <b>Go live everywhere at once. Native on Windows & macOS, light on your machine.</b><br>
+  An agent-first, native alternative to OBS written in Rust — based on <a href="https://github.com/midudev/midulive">Midulive</a> by midudev.
 </p>
 
 <p align="center">
@@ -56,38 +56,31 @@ Video never touches the CPU: capture, compositing (Metal), preview and hardware 
 
 ## Install
 
-With [Homebrew](https://brew.sh):
+### macOS
 
-```sh
-brew install --cask midudev/tap/midulive
-```
-
-Or by hand:
-
-1. Download the latest `Midulive-…-macos-arm64.zip` from [Releases](https://github.com/midudev/midulive/releases/latest).
-2. Unzip it and move **Midulive** to Applications.
+1. Download the latest `Kastro-…-macos-arm64.zip` from [Releases](https://github.com/iberi22/midulive-AgentFirst/releases/latest).
+2. Unzip it and move **Kastro** to Applications.
 3. Open it, add your stream keys in **Settings → Stream** (`⌘,`) and hold **Start Streaming**.
 
 Requires macOS 14 or later on Apple Silicon.
 
 ### Windows
 
-Download `Midulive-<version>-windows-x64.zip` from this fork's
+Download `Kastro-<version>-windows-x64.zip` from this fork's
 [Releases](https://github.com/iberi22/midulive-AgentFirst/releases), unzip it
-anywhere and run `midulive.exe`. Fork builds are unsigned for now, so
+anywhere and run `kastro.exe`. Fork builds are unsigned for now, so
 SmartScreen may warn on first launch (**More info → Run anyway**).
 
 Then import your OBS setup from PowerShell (close OBS first; `--dry-run`
 writes nothing and produces a redacted JSON report):
 
 ```powershell
-.\midulive.exe import-obs --profile <obs-profile> --scene-collection "<collection>" --dry-run --report .\obs-report.json
+.\kastro.exe import-obs --profile <obs-profile> --scene-collection "<collection>" --dry-run --report .\obs-report.json
 ```
 
 See the [Windows guide](docs/WINDOWS.md) for requirements (WebView2, GPU
-encoders, HEVC notes) and troubleshooting. The upstream one-liner
-(`scripts/install.ps1` against midudev releases) targets upstream builds;
-this fork's automated installer is tracked in [TODO.md](TODO.md) Phase 5.
+encoders, HEVC notes) and troubleshooting. You can also install from the
+latest fork release via `scripts/install.ps1`.
 
 Requires Windows 10 version 2004 or later, 64-bit.
 
@@ -111,7 +104,7 @@ To [OBS Studio](https://obsproject.com) and everyone who has built it over the y
 
 ## License
 
-Midulive is free software under the [GNU GPL v3](LICENSE), with two [additional terms](NOTICE.md):
+Kastro is based on [Midulive](https://github.com/midudev/midulive) by midudev and is free software under the [GNU GPL v3](LICENSE), with two [additional terms](NOTICE.md):
 
 - **Credit**: anything built from Midulive must say *"Based on Midulive by midudev"* in its About window.
 - **Name and icon**: forks need their own name and icon. See [TRADEMARKS.md](TRADEMARKS.md).

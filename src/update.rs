@@ -22,20 +22,20 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// Repositorio de GitHub del que salen las versiones.
-pub const REPO: &str = "midudev/midulive";
+pub const REPO: &str = "iberi22/midulive-AgentFirst";
 #[cfg(not(windows))]
-const BUNDLE_ID: &str = "dev.midu.midulive";
+const BUNDLE_ID: &str = "io.github.iberi22.kastro";
 /// Equipo del certificado «Developer ID Application» que firma las versiones.
 #[cfg(not(windows))]
 const TEAM_ID: &str = "P4DNBM9D8V";
 #[cfg(not(windows))]
-const APP_NAME: &str = "Midulive.app";
+const APP_NAME: &str = "Kastro.app";
 /// La carpeta donde `scripts/install.ps1` deja la app.
 #[cfg(windows)]
-const APP_NAME: &str = "Midulive";
+const APP_NAME: &str = "Kastro";
 /// El programa dentro de la carpeta de la app de Windows.
 #[cfg(windows)]
-const EXE_NAME: &str = "midulive.exe";
+const EXE_NAME: &str = "kastro.exe";
 /// `scripts/install.ps1` lo deja junto al programa: marca la app instalada.
 #[cfg(windows)]
 const UNINSTALLER: &str = "uninstall.ps1";
@@ -438,8 +438,8 @@ fn unzip(zip_path: &Path, stage: &Path) -> Result<PathBuf> {
         entries == [APP_NAME],
         "{}",
         tr(
-            "El zip no contiene sólo Midulive.app",
-            "The zip doesn't contain only Midulive.app"
+            "El zip no contiene sólo Kastro.app",
+            "The zip doesn't contain only Kastro.app"
         )
     );
     Ok(unzipped.join(APP_NAME))
@@ -465,8 +465,8 @@ fn unzip(zip_path: &Path, stage: &Path) -> Result<PathBuf> {
         new_app.join(EXE_NAME).is_file(),
         "{}",
         tr(
-            "El zip no contiene midulive.exe",
-            "The zip doesn't contain midulive.exe"
+            "El zip no contiene kastro.exe",
+            "The zip doesn't contain kastro.exe"
         )
     );
     Ok(new_app)
@@ -508,8 +508,8 @@ fn verify(app: &Path, version: &Version) -> Result<()> {
         .args(["--verify", "--deep", "--strict", "-R", &requirement])
         .arg(app))
     .context(tr(
-        "La app descargada no está firmada por Midulive",
-        "The downloaded app isn't signed by Midulive",
+        "La app descargada no está firmada por Kastro",
+        "The downloaded app isn't signed by Kastro",
     ))?;
     run(Command::new("/usr/sbin/spctl")
         .args(["--assess", "--type", "execute"])
@@ -538,7 +538,7 @@ fn signature_report(app: &Path) -> Result<String> {
         $ErrorActionPreference = 'Stop'
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $dir = $env:MIDULIVE_VERIFY_DIR
-        $exe = Get-Item -LiteralPath (Join-Path $dir 'midulive.exe')
+        $exe = Get-Item -LiteralPath (Join-Path $dir 'kastro.exe')
         "version`t$($exe.VersionInfo.ProductVersion)"
         $others = @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force | Where-Object { $_.Extension -in '.exe', '.dll' })
         foreach ($program in @($exe) + $others) {
@@ -652,7 +652,7 @@ pub fn install_when_closed(new_app: &Path, app: &Path) -> Result<()> {
     let exe = std::env::current_exe()?;
     #[cfg(windows)]
     let exe = {
-        let finisher = new_app.with_file_name("midulive-update.exe");
+        let finisher = new_app.with_file_name("kastro-update.exe");
         std::fs::copy(new_app.join(EXE_NAME), &finisher)?;
         finisher
     };
@@ -768,7 +768,7 @@ fn keep_install_record(previous: &Path, app: &Path) {
     if let Err(error) = std::fs::copy(previous.join(UNINSTALLER), app.join(UNINSTALLER)) {
         log::warn!("No se pudo conservar el desinstalador: {error}");
     }
-    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Midulive";
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Kastro";
     if run(Command::new(system32("reg.exe")).args(["query", key])).is_ok() {
         // Este proceso es el programa nuevo.
         let version = Version::current().to_string();
@@ -801,7 +801,12 @@ fn reopen(app: &Path) -> i32 {
 #[cfg(not(windows))]
 fn reopen(app: &Path) -> i32 {
     let mut open = Command::new("/usr/bin/open");
-    for key in ["MIDULIVE_CONFIG_DIR", "MIDULIVE_LOG_DIR"] {
+    for key in [
+        "KASTRO_CONFIG_DIR",
+        "KASTRO_LOG_DIR",
+        "MIDULIVE_CONFIG_DIR",
+        "MIDULIVE_LOG_DIR",
+    ] {
         if let Some(value) = std::env::var_os(key) {
             let mut pair = std::ffi::OsString::from(format!("{key}="));
             pair.push(value);
@@ -818,7 +823,7 @@ fn reopen(app: &Path) -> i32 {
 }
 
 fn failure_marker() -> Option<PathBuf> {
-    Some(dirs::cache_dir()?.join("Midulive/update-failed.txt"))
+    Some(dirs::cache_dir()?.join("Kastro/update-failed.txt"))
 }
 
 /// Por qué falló la última instalación, si falló (sólo se cuenta una vez).
@@ -1143,7 +1148,7 @@ mod tests {
         assert!(
             report
                 .lines()
-                .any(|line| line.starts_with("file\tmidulive.exe\tNotSigned\t")),
+                .any(|line| line.starts_with("file\tkastro.exe\tNotSigned\t")),
             "{report}"
         );
         assert!(check_signatures(&report, "CN=Midulive", &Version::current()).is_err());
