@@ -2665,7 +2665,7 @@ mod tests {
             SourceKind::Camera { device_id } if device_id.starts_with("Cam Link")
         ));
         // Grupo aplanado: pos compuesta (100 + 10*2, 50 + 20*2).
-        assert_eq!((scene.sources[1].x, scene.sources[1].y), (120, 90));
+        assert_eq!((scene.sources[1].x, scene.sources[1].y), (120.0, 90.0));
         assert!(
             result.notes.iter().any(|n| n.contains("se ha aplanado")),
             "{:?}",
