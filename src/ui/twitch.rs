@@ -1243,7 +1243,7 @@ pub fn settings_block(twitch: &Entity<Twitch>, main: &Entity<MainView>, cx: &App
         Login::Waiting { user_code, uri } => {
             let (code, uri) = (user_code.clone(), uri.clone());
             let message =
-                tr("Autoriza Midulive en la pestaña que se ha abierto en tu navegador.", "Authorize Midulive in the tab that opened in your browser.");
+                tr("Autoriza Kastro en la pestaña que se ha abierto en tu navegador.", "Authorize Kastro in the tab that opened in your browser.");
             accounts::waiting_box(message, cx)
                 .child(
                     h_flex()

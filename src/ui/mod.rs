@@ -429,10 +429,10 @@ pub fn set_menus(cx: &mut App) {
         )
     });
     cx.set_menus([
-        Menu::new("Midulive").items(
+        Menu::new("Kastro").items(
             [
                 Some(MenuItem::action(
-                    tr("Acerca de Midulive", "About Midulive"),
+                    tr("Acerca de Kastro", "About Kastro"),
                     ShowAbout,
                 )),
                 check_updates,
@@ -443,7 +443,7 @@ pub fn set_menus(cx: &mut App) {
                 MenuItem::separator(),
                 MenuItem::action(tr("Ajustes…", "Settings…"), OpenSettings),
                 MenuItem::separator(),
-                MenuItem::action(tr("Salir de Midulive", "Quit Midulive"), Quit),
+                MenuItem::action(tr("Salir de Kastro", "Quit Kastro"), Quit),
             ]),
         ),
         Menu::new(tr("Edición", "Edit")).items([

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14182E"/>
+      <stop offset="100%" stop-color="#1E2447"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF5A36"/>
+      <stop offset="100%" stop-color="#FF9E2C"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF7830"/>
+      <stop offset="100%" stop-color="#FFB84D"/>
+    </linearGradient>
+  </defs>
+  <!-- Squircle container (macOS / Windows icon grid) -->
+  <rect x="80" y="80" width="864" height="864" rx="200" ry="200" fill="url(#bg)" stroke="#2F386B" stroke-width="12"/>
+  <!-- Left vertical pillar of the K -->
+  <rect x="272" y="256" width="128" height="512" rx="44" ry="44" fill="#F4F6FF"/>
+  <!-- Upper-right broadcast wing -->
+  <polygon points="432,512 636,264 764,264 560,512" fill="url(#accent)"/>
+  <!-- Lower-right broadcast wing -->
+  <polygon points="432,512 560,512 764,760 636,760" fill="url(#wing)"/>
+  <!-- Signal node at the apex -->
+  <circle cx="728" cy="512" r="56" fill="#38E2C6"/>
+</svg>

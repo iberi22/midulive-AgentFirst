@@ -32,7 +32,7 @@ function Find-SignTool {
 Set-Location (Split-Path $PSScriptRoot)
 
 $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-$name = "Midulive-$version-windows-x64.zip"
+$name = "Kastro-$version-windows-x64.zip"
 
 # Without a built-in Client ID, each user has to paste their own in Settings.
 if (-not $env:MIDULIVE_TWITCH_CLIENT_ID -and -not ((Test-Path .env.local) -and (Select-String -Path .env.local -Pattern '^MIDULIVE_TWITCH_CLIENT_ID=.+' -Quiet))) {
@@ -44,26 +44,26 @@ if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
 
 # Without rc.exe (or with a non-MSVC toolchain) the build only warns, and Cargo
 # can keep reusing that result after the SDK is installed: refuse to package an
-# .exe without its icon. 'Midulive' is the ProductName that build.rs embeds.
-if ((Get-Item target\release\midulive.exe).VersionInfo.ProductName -ne 'Midulive') {
-    throw 'midulive.exe has no icon or version: build with the MSVC toolchain and the Windows SDK (rc.exe), run `cargo clean -p midulive` and package again.'
+# .exe without its icon. 'Kastro' is the ProductName that build.rs embeds.
+if ((Get-Item target\release\kastro.exe).VersionInfo.ProductName -ne 'Kastro') {
+    throw 'kastro.exe has no icon or version: build with the MSVC toolchain and the Windows SDK (rc.exe), run `cargo clean -p midulive` and package again.'
 }
 
 $stage = Join-Path dist 'windows'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory $stage -Force | Out-Null
-Copy-Item target\release\midulive.exe, LICENSE, NOTICE.md, THIRD_PARTY_LICENSES.md $stage
+Copy-Item target\release\kastro.exe, LICENSE, NOTICE.md, TRADEMARKS.md, THIRD_PARTY_LICENSES.md $stage
 
-$exe = Join-Path $stage 'midulive.exe'
+$exe = Join-Path $stage 'kastro.exe'
 if ($env:MIDULIVE_SIGN_THUMBPRINT) {
     $signtool = Find-SignTool
     $timestamp = if ($env:MIDULIVE_SIGN_TIMESTAMP) { $env:MIDULIVE_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' }
     & $signtool sign /sha1 $env:MIDULIVE_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 $exe
-    if ($LASTEXITCODE -ne 0) { throw 'signtool could not sign midulive.exe' }
+    if ($LASTEXITCODE -ne 0) { throw 'signtool could not sign kastro.exe' }
     & $signtool verify /pa $exe
-    if ($LASTEXITCODE -ne 0) { throw 'the signature of midulive.exe does not verify' }
+    if ($LASTEXITCODE -ne 0) { throw 'the signature of kastro.exe does not verify' }
 } else {
-    Write-Warning 'MIDULIVE_SIGN_THUMBPRINT is not set: midulive.exe goes unsigned.'
+    Write-Warning 'MIDULIVE_SIGN_THUMBPRINT is not set: kastro.exe goes unsigned.'
 }
 
 $zip = Join-Path dist $name

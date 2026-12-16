@@ -2054,6 +2054,36 @@ pub fn use_test_dir(dir: PathBuf) {
     *TEST_DIR.write().unwrap_or_else(|e| e.into_inner()) = Some(dir);
 }
 
+/// Migrates legacy `Midulive` user config to `Kastro` by copying on first launch.
+/// Never deletes the legacy directory.
+fn migrate_legacy_config_dir(legacy_dir: &std::path::Path, target_dir: &std::path::Path) {
+    let target_cfg = target_dir.join("config.json");
+    let legacy_cfg = legacy_dir.join("config.json");
+    if target_cfg.exists() || !legacy_cfg.exists() {
+        return;
+    }
+    if let Err(e) = std::fs::create_dir_all(target_dir) {
+        log::warn!(
+            "Could not create config directory {} for migration: {e}",
+            target_dir.display()
+        );
+        return;
+    }
+    if let Err(e) = std::fs::copy(&legacy_cfg, &target_cfg) {
+        log::warn!(
+            "Could not migrate {} to {}: {e}",
+            legacy_cfg.display(),
+            target_cfg.display()
+        );
+        return;
+    }
+    log::info!(
+        "Migrated legacy config from {} to {} (legacy folder preserved)",
+        legacy_cfg.display(),
+        target_cfg.display()
+    );
+}
+
 impl Config {
     pub fn path() -> PathBuf {
         #[cfg(test)]
@@ -2064,12 +2094,18 @@ impl Config {
         if let Some(dir) = TEST_DIR.read().unwrap_or_else(|e| e.into_inner()).clone() {
             return dir.join("config.json");
         }
-        // MIDULIVE_CONFIG_DIR permite perfiles alternativos (y pruebas sin tocar el real).
-        if let Some(dir) = std::env::var_os("MIDULIVE_CONFIG_DIR") {
+        // KASTRO_CONFIG_DIR (y MIDULIVE_CONFIG_DIR como alias compatible) permiten
+        // perfiles alternativos y pruebas sin tocar la carpeta real.
+        if let Some(dir) = std::env::var_os("KASTRO_CONFIG_DIR")
+            .or_else(|| std::env::var_os("MIDULIVE_CONFIG_DIR"))
+        {
             return PathBuf::from(dir).join("config.json");
         }
         let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-        base.join("Midulive").join("config.json")
+        let target_dir = base.join("Kastro");
+        let legacy_dir = base.join("Midulive");
+        migrate_legacy_config_dir(&legacy_dir, &target_dir);
+        target_dir.join("config.json")
     }
 
     pub fn load() -> Self {
@@ -3317,5 +3353,24 @@ mod countdown_tests {
         old.save_seq(old_seq).unwrap();
         let loaded = Config::load();
         assert_eq!(loaded.scenes[0].name, "Nueva");
+    }
+
+    #[core::prelude::v1::test]
+    fn migrates_legacy_config_by_copy_without_deleting_old_dir() {
+        let root = tempfile::tempdir().unwrap();
+        let legacy = root.path().join("Midulive");
+        let target = root.path().join("Kastro");
+        std::fs::create_dir_all(&legacy).unwrap();
+        let legacy_cfg = legacy.join("config.json");
+        std::fs::write(&legacy_cfg, b"{\"version\":1}").unwrap();
+
+        migrate_legacy_config_dir(&legacy, &target);
+
+        assert!(target.join("config.json").exists());
+        assert_eq!(
+            std::fs::read_to_string(target.join("config.json")).unwrap(),
+            "{\"version\":1}"
+        );
+        assert!(legacy_cfg.exists(), "legacy config must not be deleted");
     }
 }

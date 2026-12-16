@@ -71,8 +71,8 @@ fn windows_resources(root: &std::path::Path) {
     numbers.resize(3, "0");
     let numeric = format!("{},0", numbers.join(","));
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let script = out.join("midulive.rc");
-    let res = out.join("midulive.res");
+    let script = out.join("kastro.rc");
+    let res = out.join("kastro.res");
     std::fs::write(
         &script,
         format!(
@@ -85,11 +85,13 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "FileDescription", "Midulive"
-      VALUE "ProductName", "Midulive"
+      VALUE "CompanyName", "iberi22 (based on Midulive by midudev)"
+      VALUE "FileDescription", "Kastro"
+      VALUE "ProductName", "Kastro"
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
-      VALUE "OriginalFilename", "midulive.exe"
+      VALUE "OriginalFilename", "kastro.exe"
+      VALUE "LegalCopyright", "Copyright (c) 2026 iberi22; based on Midulive (c) 2026 Miguel Angel Duran (midudev). GPL-3.0."
     END
   END
   BLOCK "VarFileInfo"

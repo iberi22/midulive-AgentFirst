@@ -527,7 +527,7 @@ impl ScreenStream {
                     &config,
                     Some(delegate),
                 );
-                let queue = DispatchQueue::new("dev.midu.midulive.capture", None);
+                let queue = DispatchQueue::new("io.github.iberi22.kastro.capture", None);
                 let output: &ProtocolObject<dyn SCStreamOutput> = ProtocolObject::from_ref(&*sink);
                 if let Err(e) = stream.addStreamOutput_type_sampleHandlerQueue_error(
                     output,
@@ -886,7 +886,7 @@ impl CaptureSession {
                     lock_camera_format(&device, height, fps);
                 }
                 let sink = SampleSink::new(handler, Some(Weak::from_retained(&session)), video);
-                let queue = DispatchQueue::new("dev.midu.midulive.avcapture", None);
+                let queue = DispatchQueue::new("io.github.iberi22.kastro.avcapture", None);
                 let data_output = if video {
                     let output = AVCaptureVideoDataOutput::new();
                     let supported = output.availableVideoCVPixelFormatTypes();

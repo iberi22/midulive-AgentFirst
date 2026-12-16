@@ -14,6 +14,15 @@ The upstream license (GPL-3.0-only, plus the credit/name terms in
 
 ### Added
 
+- **Independent fork branding (Kastro)**: renamed product and binary to
+  **Kastro** (`kastro.exe` / `Kastro.app`), new bundle identifier
+  `io.github.iberi22.kastro`, original geometric SVG icon
+  (`resources/icon.svg`) with zero-dependency generator (`scripts/make-icon.py`)
+  producing `AppIcon.ico`, `AppIcon.icns`, and `docs/icon.png`. Preserves
+  required legal attribution ("Based on Midulive by midudev") in the About
+  window, migrates legacy `Midulive` config by copy on first launch without
+  deleting the old folder, and keeps `MIDULIVE_*` env vars as compatible
+  aliases. Documented fork OAuth app setup in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 - **Windows support (adopted port)**: native `platform-windows` backend —
   Windows Graphics Capture + DXGI fallback, D3D11 compositor, Media Foundation
   encoders (NVENC/AMF/QSV with software fallback), WASAPI audio, WebView2

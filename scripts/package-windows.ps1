@@ -7,7 +7,7 @@ if (-not $Version) {
   $Version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.*)"').Matches[0].Groups[1].Value
 }
 if ($Dev) { cargo build --locked } else { cargo build --locked --release }
-$bin = if ($Dev) { 'target\debug\midulive.exe' } else { 'target\release\midulive.exe' }
+$bin = if ($Dev) { 'target\debug\kastro.exe' } else { 'target\release\kastro.exe' }
 if (-not (Test-Path $bin)) { throw "No se encuentra el binario: $bin" }
 
 $stage = 'dist\windows\app'
@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $bin $stage
 Copy-Item LICENSE, NOTICE.md, TRADEMARKS.md, THIRD_PARTY_LICENSES.md $stage
 
-$zip = "dist\Midulive-$Version-windows-x64.zip"
+$zip = "dist\Kastro-$Version-windows-x64.zip"
 Remove-Item $zip -Force -ErrorAction SilentlyContinue
 if (Get-Command 7z -ErrorAction SilentlyContinue) {
   7z a -tzip $zip "$stage\*" | Out-Null
