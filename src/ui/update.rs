@@ -411,11 +411,7 @@ pub fn open_whats_new(changes: Rc<[Changes]>, from: Version, window: &mut Window
     let Some(newest) = changes.first() else {
         return;
     };
-    let title = trf!(
-        "Ya tienes Kastro {}",
-        "You're on Kastro {}",
-        newest.version
-    );
+    let title = trf!("Ya tienes Kastro {}", "You're on Kastro {}", newest.version);
     let lead = if changes.len() > 1 {
         trf!(
             "Esto es lo que ha cambiado desde la {from}.",
