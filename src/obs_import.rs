@@ -8,8 +8,8 @@
 
 use crate::config::{
     AUDIO_BITRATES, COUNTDOWN_MAX_SECS, Canvas, Config, Countdown, CountdownFont, CountdownFormat,
-    CountdownWeight, Crop, Destination, EncoderKind, H264Profile, Platform, RateControl, RecordCodec,
-    Rect, Scene, Source, SourceKind, TransitionKind, parse_hex_color,
+    CountdownWeight, Crop, Destination, EncoderKind, H264Profile, Platform, RateControl,
+    RecordCodec, Rect, Scene, Source, SourceKind, TransitionKind, parse_hex_color,
 };
 use crate::twitch::http;
 use anyhow::{Context, Result};
@@ -263,7 +263,8 @@ fn resolve_profile(dir: &Path, profiles: &Path, name: &str) -> Option<PathBuf> {
         p.join("basic.ini").is_file()
             || (p.is_file()
                 && p.file_name().is_some_and(|f| f == "basic.ini")
-                && p.parent().is_some_and(|parent| parent.join("basic.ini").is_file()))
+                && p.parent()
+                    .is_some_and(|parent| parent.join("basic.ini").is_file()))
     })
 }
 
@@ -319,9 +320,7 @@ fn locate(dir: &Path, opts: &ImportOptions) -> Result<(PathBuf, PathBuf)> {
             .filter(|p| p.join("basic.ini").is_file())
             .or_else(|| dir.join("basic.ini").is_file().then(|| dir.to_path_buf()))
             .or_else(|| first_entry(&profiles, |p| p.join("basic.ini").is_file()))
-            .or_else(|| {
-                first_entry(&dir.join("profiles"), |p| p.join("basic.ini").is_file())
-            })
+            .or_else(|| first_entry(&dir.join("profiles"), |p| p.join("basic.ini").is_file()))
             .with_context(|| format!("No hay perfiles de OBS en {}", profiles.display()))?,
     };
     let collection = match &opts.collection {
@@ -853,7 +852,11 @@ impl Importer<'_> {
                         platform,
                         label.to_string(),
                         server.to_string(),
-                        if self.skip_secrets { String::new() } else { key },
+                        if self.skip_secrets {
+                            String::new()
+                        } else {
+                            key
+                        },
                         Canvas::Main,
                         settings["bwtest"].as_bool().unwrap_or(false),
                     ));
@@ -954,8 +957,7 @@ impl Importer<'_> {
         let mut vertical_pushed = 0usize;
         for canvas in vertical["canvas"].as_array().into_iter().flatten() {
             if self.vertical.is_none()
-                && let (Some(w), Some(h)) =
-                    (canvas["width"].as_u64(), canvas["height"].as_u64())
+                && let (Some(w), Some(h)) = (canvas["width"].as_u64(), canvas["height"].as_u64())
                 && w > 0
                 && h > 0
             {
@@ -1514,17 +1516,17 @@ impl Importer<'_> {
                     .and_then(|u| by_uuid.get(u))
                     .or_else(|| item_value["name"].as_str().and_then(|n| by_name.get(n)))
                     .copied();
-                let as_group = resolved
-                    .filter(|s| s["id"] == "group")
-                    .or_else(|| {
-                        item_value["source_uuid"]
-                            .as_str()
-                            .and_then(|u| groups_by_uuid.get(u))
-                            .or_else(|| {
-                                item_value["name"].as_str().and_then(|n| groups_by_name.get(n))
-                            })
-                            .copied()
-                    });
+                let as_group = resolved.filter(|s| s["id"] == "group").or_else(|| {
+                    item_value["source_uuid"]
+                        .as_str()
+                        .and_then(|u| groups_by_uuid.get(u))
+                        .or_else(|| {
+                            item_value["name"]
+                                .as_str()
+                                .and_then(|n| groups_by_name.get(n))
+                        })
+                        .copied()
+                });
                 let own = Item::parse(item_value);
                 let composed = match &outer {
                     Some(outer) => compose_items(outer, &own),
@@ -2602,10 +2604,7 @@ mod tests {
             encoder_kind("ffmpeg_nvenc"),
             Some(EncoderKind::H264Hardware)
         );
-        assert_eq!(
-            encoder_kind("quicksync"),
-            Some(EncoderKind::H264Hardware)
-        );
+        assert_eq!(encoder_kind("quicksync"), Some(EncoderKind::H264Hardware));
         assert_eq!(encoder_kind("obs_x264"), Some(EncoderKind::H264Software));
         assert_eq!(encoder_kind("av1_hardware"), None);
     }
@@ -2655,7 +2654,11 @@ mod tests {
         assert_eq!(scene.sources.len(), 2, "{:?}", result.notes);
         assert!(matches!(
             &scene.sources[0].kind,
-            SourceKind::Display { display_id: 1, show_cursor: false, .. }
+            SourceKind::Display {
+                display_id: 1,
+                show_cursor: false,
+                ..
+            }
         ));
         assert!(matches!(
             &scene.sources[1].kind,
@@ -2664,10 +2667,7 @@ mod tests {
         // Grupo aplanado: pos compuesta (100 + 10*2, 50 + 20*2).
         assert_eq!((scene.sources[1].x, scene.sources[1].y), (120, 90));
         assert!(
-            result
-                .notes
-                .iter()
-                .any(|n| n.contains("se ha aplanado")),
+            result.notes.iter().any(|n| n.contains("se ha aplanado")),
             "{:?}",
             result.notes
         );
@@ -2686,7 +2686,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            only.config.scenes.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+            only.config
+                .scenes
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
             ["Win"]
         );
         let missing = import_with_options(
