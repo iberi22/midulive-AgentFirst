@@ -1733,10 +1733,13 @@ impl Importer<'_> {
         if let Some(name) = collection["current_transition"].as_str() {
             let kind = match name {
                 "Cut" | "Corte" => Some(TransitionKind::Cut),
-                "FadeToBlack" | "Fade to Black" | "Desvanecer a negro" => {
+                "FadeToBlack" | "Fade to Black" | "Desvanecer a negro"
+                | "Desvanecimiento a negro" | "Fundido a negro" => {
                     Some(TransitionKind::FadeToBlack)
                 }
-                "Fade" | "Desvanecer" => Some(TransitionKind::Fade),
+                "Fade" | "Desvanecer" | "Desvanecimiento" | "Fundido" => {
+                    Some(TransitionKind::Fade)
+                }
                 _ => None,
             };
             match kind {
