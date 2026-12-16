@@ -76,7 +76,7 @@ jobs:
       github.event_name == 'pull_request' ||
       github.ref == 'refs/heads/main' ||
       inputs.macos == true
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
