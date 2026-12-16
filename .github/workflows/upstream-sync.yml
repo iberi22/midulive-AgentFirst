@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
       BASE_BRANCH: agent/windows-port
       UPSTREAM_URL: https://github.com/midudev/midulive.git
     steps:
