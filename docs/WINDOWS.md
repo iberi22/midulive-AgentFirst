@@ -60,6 +60,7 @@ be re-picked, cameras not currently connected).
 | A camera from OBS shows as missing | The device is not connected right now, or OBS used a DirectShow id that changed; re-pick the camera in Settings → Sources. |
 | A window source is empty | Windows capture needs the window to exist (minimized windows are not captured); re-pick it. |
 | SmartScreen warning | Unsigned build; see Install step 3. Signing is planned (Azure Trusted Signing). |
+| The window never appears; the log only has the startup line, and running it from a terminal prints `Creating DirectX render pipelines: ... path ... (os error 3)` | You are running a **dev** (`cargo build` / `package-windows.ps1 -Dev`) binary. In debug builds the GPUI renderer loads `src/shaders.hlsl` from the build machine's source path, which does not exist on another PC. Use a release package (`scripts/package.ps1`, or the `Kastro-<version>-windows-x64.zip` build artifact). |
 
 Logs are written to `%LOCALAPPDATA%\Kastro\Logs\kastro.log` (override with
 `KASTRO_LOG_DIR` or legacy `MIDULIVE_LOG_DIR`). Never paste stream keys or

@@ -1,6 +1,9 @@
-# Empaqueta el binario Windows en dist\Midulive-<version>-windows-x64.zip (+ .sha256).
+# Empaqueta el binario Windows en dist\Kastro-<version>-windows-x64.zip (+ .sha256).
 # Espejo de scripts\package.sh (macOS). Uso: .\scripts\package-windows.ps1 [-Dev] [-Version X.Y.Z]
 # NOTA: en este proyecto los builds corren en GitHub Actions; este script se ejecuta en el runner.
+# -Dev genera un .exe de depuración que SOLO abre en la máquina que lo compiló (los shaders
+# HLSL de gpui-pre-windows se compilan en tiempo de ejecución desde la ruta del código
+# fuente). Para distribuir o probar en otro PC usa el empaquetado por defecto (release).
 param([switch]$Dev, [string]$Version)
 $ErrorActionPreference = 'Stop'
 if (-not $Version) {

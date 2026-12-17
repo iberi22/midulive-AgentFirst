@@ -56,12 +56,13 @@ jobs:
         run: cargo test -p midulive --locked
       - name: Tests (platform-windows)
         run: cargo test -p midulive-platform-windows --locked
-      - name: Build (dev)
-        run: cargo build -p midulive --locked
-      - name: Empaquetar artefacto Windows
+      # El artefacto descargable debe ser un build release: en dev, gpui-pre-windows
+      # compila los shaders HLSL en tiempo de ejecución desde una ruta que solo existe
+      # en el runner (CARGO_MANIFEST_DIR/src/shaders.hlsl) y el .exe no abre fuera de CI.
+      - name: Empaquetar artefacto Windows (release; shaders incrustados)
         if: inputs.package || startsWith(github.ref_name, 'agent/')
         shell: pwsh
-        run: ./scripts/package-windows.ps1 -Dev
+        run: ./scripts/package-windows.ps1
       - uses: actions/upload-artifact@v4
         if: inputs.package || startsWith(github.ref_name, 'agent/')
         with:

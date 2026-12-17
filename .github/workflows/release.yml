@@ -52,7 +52,7 @@ jobs:
         run: bash scripts/package.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: release-macos-${{ github.ref_name }}
+          name: release-macos-${{ github.run_id }}
           path: |
             dist/*.zip
             dist/*.zip.sha256
@@ -78,7 +78,7 @@ jobs:
         run: ./scripts/package.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: release-windows-${{ github.ref_name }}
+          name: release-windows-${{ github.run_id }}
           path: |
             dist/*.zip
             dist/*.zip.sha256
