@@ -370,6 +370,10 @@ fn apply_theme(cx: &mut App) {
         t.radius = px(6.);
         t.radius_lg = px(10.);
         t.font_size = px(13.);
+        if cfg!(windows) {
+            t.font_family = "Segoe UI".into();
+            t.mono_font_family = "Consolas".into();
+        }
     });
 }
 
