@@ -23,6 +23,12 @@ const CRASH_COOLDOWN: Duration = Duration::from_secs(2);
 /// between) waits `RECREATE_EVERY`, doubled per failure, up to `RECREATE_MAX`.
 const RECREATE_EVERY: Duration = Duration::from_secs(10);
 const RECREATE_MAX: Duration = Duration::from_secs(300);
+/// A page that finished loading while something consumes frames should draw
+/// its first frame well within this. Past it the source logs once (below):
+/// a loaded-but-never-painting page must not fail silently with an empty
+/// canvas. Sleeping pages (nothing consuming) are exempt — they draw nothing
+/// on purpose.
+const NO_FRAME_WARN_AFTER: Duration = Duration::from_secs(5);
 
 /// A browser source capture. Dropping it closes the page.
 pub struct BrowserCapture {
@@ -128,11 +134,22 @@ fn retry_delay(failure: Failure, failures: u32) -> Duration {
         .map_or(RECREATE_MAX, |d| d.min(RECREATE_MAX))
 }
 
+/// A loaded page consuming frames that has drawn nothing for the grace
+/// period in [`NO_FRAME_WARN_AFTER`].
+fn frame_starved(loaded_at: Instant, now: Instant) -> bool {
+    now.checked_duration_since(loaded_at)
+        .is_some_and(|elapsed| elapsed >= NO_FRAME_WARN_AFTER)
+}
+
 /// An open page and its capture.
 struct Open {
     page: WebPage,
     session: platform::capture::Session,
     drew: bool,
+    /// When this page was first seen loaded, consuming, and still undrawn.
+    loaded_at: Option<Instant>,
+    /// The no-frame warning for this page was already logged.
+    no_frame_warned: bool,
 }
 
 fn open(source: &BrowserSource, url: &str) -> Result<Open, String> {
@@ -145,6 +162,8 @@ fn open(source: &BrowserSource, url: &str) -> Result<Open, String> {
         page,
         session,
         drew: false,
+        loaded_at: None,
+        no_frame_warned: false,
     })
 }
 
@@ -200,6 +219,26 @@ fn run(source: &BrowserSource, slot: &FrameSlot, active: &AtomicBool, stop: &Ato
         if consuming != awake {
             awake = consuming;
             open_page.page.set_visible(consuming);
+        }
+
+        // Never fail silently: a page that loaded while frames are consumed
+        // but never paints leaves an empty canvas with no other trace. Warn
+        // once per such page; the clock only runs while loaded, consuming,
+        // and undrawn, so a sleeping page never trips it.
+        if open_page.drew {
+            open_page.loaded_at = None;
+        } else if consuming && open_page.page.navigation() == Navigation::Loaded {
+            let loaded_at = *open_page.loaded_at.get_or_insert(now);
+            if !open_page.no_frame_warned && frame_starved(loaded_at, now) {
+                open_page.no_frame_warned = true;
+                log::warn!(
+                    "The browser source of {host} loaded but has not drawn a frame in {}s: \
+                     the source will stay empty (WebView2 or GPU capture is not delivering frames)",
+                    NO_FRAME_WARN_AFTER.as_secs()
+                );
+            }
+        } else {
+            open_page.loaded_at = None;
         }
 
         // A page that drew keeps showing what it has if a later navigation
@@ -266,6 +305,18 @@ mod tests {
             "{js}"
         );
         assert!(js.contains("DOMContentLoaded"), "{js}");
+    }
+
+    #[test]
+    fn a_loaded_page_is_only_frame_starved_after_the_grace_period() {
+        let loaded_at = Instant::now();
+        assert!(!frame_starved(loaded_at, loaded_at));
+        assert!(!frame_starved(
+            loaded_at,
+            loaded_at + NO_FRAME_WARN_AFTER - Duration::from_millis(1)
+        ));
+        assert!(frame_starved(loaded_at, loaded_at + NO_FRAME_WARN_AFTER));
+        assert!(frame_starved(loaded_at, loaded_at + NO_FRAME_WARN_AFTER * 4));
     }
 
     #[test]
