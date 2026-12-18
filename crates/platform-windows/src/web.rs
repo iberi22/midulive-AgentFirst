@@ -1,6 +1,12 @@
 //! Off-screen web pages with WebView2. The page draws into a composition
-//! visual that is never shown; Windows.Graphics.Capture reads that visual, so
-//! frames keep their alpha and stay on the GPU.
+//! visual rooted in a `DesktopWindowTarget` bound to a host window shown far
+//! off-screen, so DWM keeps compositing the tree while it stays invisible;
+//! Windows.Graphics.Capture reads that visual, so frames keep their alpha
+//! and stay on the GPU.
+//!
+//! A detached visual tree (no target, window never shown) is not a capture
+//! contract: the compositor may never tick it, and `CreateFromVisual` then
+//! delivers no frames at all — silently, as on Windows 11 26H2.
 //!
 //! A page and everything it owns belong to the thread that opened it, and
 //! that thread must pump messages ([`wait`]) for the page to load and draw.
@@ -29,17 +35,19 @@ use webview2_com::{
 };
 use windows::Graphics::Capture::GraphicsCaptureItem;
 use windows::System::DispatcherQueueController;
-use windows::UI::Composition::{Compositor, ContainerVisual};
+use windows::UI::Composition::{Compositor, ContainerVisual, Desktop::DesktopWindowTarget, Visual};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::System::WinRT::{
     CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MSG, MWMO_INPUTAVAILABLE,
     MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW,
-    TranslateMessage, WINDOW_EX_STYLE, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    SW_SHOWNOACTIVATE, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WNDCLASSW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, w};
 
@@ -73,8 +81,12 @@ pub struct WebPage {
     window: HWND,
     controller: ICoreWebView2Controller,
     webview: ICoreWebView2,
-    // The visual tree must outlive the page that draws into it.
+    // The visual tree must outlive the page that draws into it: the compositor,
+    // the desktop target rooting the tree, its root visual, and the webview
+    // visual the page connects to (and capture reads).
     _compositor: Compositor,
+    _target: DesktopWindowTarget,
+    _root_visual: ContainerVisual,
     visual: ContainerVisual,
     crashed: Arc<AtomicBool>,
     navigation: Arc<AtomicU8>,
@@ -139,12 +151,29 @@ impl WebPage {
         let mut close = CloseOnError(Some(controller.clone()));
 
         let compositor = Compositor::new().map_err(err)?;
+        // Root the tree in a DesktopWindowTarget on the host window, as the
+        // WebView2 samples do. A lone ContainerVisual is a detached tree:
+        // nothing presents it, so on current Windows (11 26H2, real GPU)
+        // GraphicsCapture never receives a frame from it. The host window is
+        // shown far off-screen (see create_window), so DWM keeps ticking this
+        // tree while it stays invisible. WinComp changes sync implicitly, so
+        // unlike the DComp sample there is no device Commit() to call.
+        let desktop_interop: ICompositorDesktopInterop = compositor.cast().map_err(err)?;
+        let target =
+            unsafe { desktop_interop.CreateDesktopWindowTarget(window, false) }.map_err(err)?;
+        let root_visual = compositor.CreateContainerVisual().map_err(err)?;
+        target.SetRoot(&root_visual).map_err(err)?;
         let visual = compositor.CreateContainerVisual().map_err(err)?;
         visual
             .SetSize(windows_numerics::Vector2 {
                 X: width as f32,
                 Y: height as f32,
             })
+            .map_err(err)?;
+        root_visual
+            .Children()
+            .map_err(err)?
+            .InsertAtTop(&visual)
             .map_err(err)?;
         unsafe { composition.SetRootVisualTarget(&visual) }.map_err(err)?;
 
@@ -233,6 +262,8 @@ impl WebPage {
             controller,
             webview,
             _compositor: compositor,
+            _target: target,
+            _root_visual: root_visual,
             visual,
             crashed,
             navigation,
@@ -276,6 +307,8 @@ impl WebPage {
 
 impl Drop for WebPage {
     fn drop(&mut self) {
+        // Detach the tree from its target before the host window goes away.
+        let _ = self._target.SetRoot(None::<&Visual>);
         unsafe {
             let _ = self.controller.Close();
             let _ = DestroyWindow(self.window);
@@ -391,7 +424,11 @@ unsafe extern "system" fn window_proc(
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
-/// A popup that is never shown; WebView2 needs a parent window.
+/// A popup far off every monitor; WebView2 needs a parent window. It is
+/// shown without activation: a never-shown (or hidden) window gets no DWM
+/// composition surface to tick the page's visual tree, which is what left
+/// capture starved of frames. Off-screen at -32000,-32000 it is never
+/// visible, and `WS_EX_NOACTIVATE` keeps it from stealing focus.
 fn create_window(width: u32, height: u32) -> Result<HWND, String> {
     let class = w!("MidulivePage");
     unsafe {
@@ -404,13 +441,13 @@ fn create_window(width: u32, height: u32) -> Result<HWND, String> {
         };
         // Fails harmlessly when the class is already registered.
         RegisterClassW(&wc);
-        CreateWindowExW(
+        let window = CreateWindowExW(
             WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0),
             class,
             w!("Midulive page"),
             WS_POPUP,
-            0,
-            0,
+            -32000,
+            -32000,
             width as i32,
             height as i32,
             None,
@@ -418,7 +455,9 @@ fn create_window(width: u32, height: u32) -> Result<HWND, String> {
             Some(instance.into()),
             None,
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+        Ok(window)
     }
 }
 
