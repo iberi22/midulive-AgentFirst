@@ -47,6 +47,13 @@ Lo comprueban los tests `live_tick_only_rebuilds_the_live_stats` (sólo se rehac
 columnas que cambian) y `a_reused_dock_column_keeps_its_clicks` (una columna reutilizada
 mientras se rehace el panel sigue recibiendo clics y abre su menú).
 
+## 3. Controles de ventana en vistas cacheadas (`window.rs`)
+
+`reuse_paint` no reproducía `window_control_hitboxes`: la barra de título cacheada
+conservaba los botones dibujados, pero Windows dejaba de recibir sus zonas de
+minimizar/maximizar/cerrar en cuanto se reutilizaba su paint. `PaintIndex` ahora incluye
+ese índice y `reuse_paint` copia la lista al frame siguiente.
+
 ## Al actualizar gpui-kit
 
 Si gpui-kit pasa a otra versión de `gpui-pre`, el parche deja de aplicarse (cargo avisa de

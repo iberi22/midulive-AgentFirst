@@ -2341,6 +2341,7 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
         let slots_changed = !Arc::ptr_eq(&last_slots, &slots);
         last_slots = slots;
         for (key, slot) in last_slots.iter() {
+            // Las páginas publican directo en su slot (sin cola con PTS).
             if !matches!(key, CaptureKey::Browser(_)) {
                 slot.raw.present_through(tick + interval / 2);
             }

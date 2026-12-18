@@ -29,6 +29,9 @@ const RECREATE_MAX: Duration = Duration::from_secs(300);
 /// canvas. Sleeping pages (nothing consuming) are exempt — they draw nothing
 /// on purpose.
 const NO_FRAME_WARN_AFTER: Duration = Duration::from_secs(5);
+/// A navigation that stays pending while something consumes frames for this
+/// long is stuck: log it and reopen the page instead of waiting forever.
+const NAVIGATE_WARN_AFTER: Duration = Duration::from_secs(10);
 
 /// A browser source capture. Dropping it closes the page.
 pub struct BrowserCapture {
@@ -141,6 +144,12 @@ fn frame_starved(loaded_at: Instant, now: Instant) -> bool {
         .is_some_and(|elapsed| elapsed >= NO_FRAME_WARN_AFTER)
 }
 
+/// A navigation still pending after [`NAVIGATE_WARN_AFTER`].
+fn navigation_stalled(since: Instant, now: Instant) -> bool {
+    now.checked_duration_since(since)
+        .is_some_and(|elapsed| elapsed >= NAVIGATE_WARN_AFTER)
+}
+
 /// An open page and its capture.
 struct Open {
     page: WebPage,
@@ -150,29 +159,91 @@ struct Open {
     loaded_at: Option<Instant>,
     /// The no-frame warning for this page was already logged.
     no_frame_warned: bool,
+    /// When navigation was first seen pending while consuming.
+    pending_since: Option<Instant>,
+    /// The loaded transition for this page was already logged.
+    loaded_logged: bool,
 }
 
-fn open(source: &BrowserSource, url: &str) -> Result<Open, String> {
+/// Publishes a captured frame at once, like the macOS browser source. Pages
+/// have no presentation clock, and the compositor only drains the scheduled
+/// queue for timed captures (screen, camera, video).
+fn publish(slot: &FrameSlot, captured: platform::capture::Captured<'_>) {
+    match captured {
+        platform::capture::Captured::Gpu(buffer) => slot.publish(buffer),
+        platform::capture::Captured::Cpu(frame) => {
+            let row = frame.width as usize * 4;
+            let image = super::devices::bgra_image(frame.width, frame.height, |data, stride| {
+                for (y, dst) in data
+                    .chunks_exact_mut(stride)
+                    .take(frame.height as usize)
+                    .enumerate()
+                {
+                    dst[..row]
+                        .copy_from_slice(&frame.data[y * frame.stride..y * frame.stride + row]);
+                }
+                true
+            });
+            if let Some(image) = image {
+                slot.publish(image);
+            }
+        }
+    }
+}
+
+fn open(source: &BrowserSource, url: &str, host: &str) -> Result<Open, String> {
     let (width, height) = (source.width.clamp(16, 4096), source.height.clamp(16, 4096));
     let script = (!source.css.trim().is_empty()).then(|| css_script(&source.css));
-    let page = WebPage::open(width, height, &data_dir(), script.as_deref(), OPEN_TIMEOUT)?;
-    page.navigate(url)?;
-    let session = page.capture()?;
+    log::info!("The browser source of {host} is opening WebView2 ({width}x{height})");
+    let page = match WebPage::open(width, height, &data_dir(), script.as_deref(), OPEN_TIMEOUT) {
+        Ok(page) => {
+            log::info!("The browser source of {host}: WebView2 opened");
+            page
+        }
+        Err(e) => {
+            log::warn!("The browser source of {host}: WebPage::open failed: {e}");
+            return Err(e);
+        }
+    };
+    if let Err(e) = page.navigate(url) {
+        log::warn!("The browser source of {host}: navigate failed: {e}");
+        return Err(format!("could not navigate: {e}"));
+    }
+    log::info!("The browser source of {host}: page load started");
+    let session = match page.capture() {
+        Ok(session) => {
+            log::info!("The browser source of {host}: capture started");
+            session
+        }
+        Err(e) => {
+            log::warn!("The browser source of {host}: capture failed: {e}");
+            return Err(e);
+        }
+    };
     Ok(Open {
         page,
         session,
         drew: false,
         loaded_at: None,
         no_frame_warned: false,
+        pending_since: None,
+        loaded_logged: false,
     })
 }
 
 fn run(source: &BrowserSource, slot: &FrameSlot, active: &AtomicBool, stop: &AtomicBool) {
     let Some(url) = source.resolved_url() else {
+        log::warn!("A browser source has no URL; nothing to open");
         return;
     };
     let host = host_of(&url);
     let interval = Duration::from_nanos(1_000_000_000 / u64::from(source.fps.clamp(1, 60)));
+    log::info!(
+        "The browser source of {host} started ({}x{}, {} fps)",
+        source.width.clamp(16, 4096),
+        source.height.clamp(16, 4096),
+        source.fps.clamp(1, 60)
+    );
     let mut current: Option<Open> = None;
     let mut retry_at = Instant::now();
     // Failures in a row with no frame drawn in between.
@@ -195,7 +266,7 @@ fn run(source: &BrowserSource, slot: &FrameSlot, active: &AtomicBool, stop: &Ato
             if now < retry_at {
                 continue;
             }
-            match open(source, &url) {
+            match open(source, &url, host) {
                 Ok(opened) => {
                     opened.page.set_visible(awake);
                     current = Some(opened);
@@ -218,8 +289,35 @@ fn run(source: &BrowserSource, slot: &FrameSlot, active: &AtomicBool, stop: &Ato
         let consuming = active.load(Ordering::Relaxed);
         if consuming != awake {
             awake = consuming;
+            log::info!(
+                "The browser source of {host} {}",
+                if consuming { "resumed" } else { "is sleeping" }
+            );
             open_page.page.set_visible(consuming);
         }
+
+        let navigation = open_page.page.navigation();
+        if navigation == Navigation::Loaded && !open_page.loaded_logged {
+            open_page.loaded_logged = true;
+            log::info!("The browser source of {host} loaded");
+        }
+        if consuming && !open_page.drew && navigation == Navigation::Pending {
+            let since = *open_page.pending_since.get_or_insert(now);
+            if navigation_stalled(since, now) {
+                log::warn!(
+                    "The browser source of {host} is still navigating after {}s: reopening",
+                    NAVIGATE_WARN_AFTER.as_secs()
+                );
+            }
+        } else {
+            open_page.pending_since = None;
+        }
+        let stalled = consuming
+            && !open_page.drew
+            && navigation == Navigation::Pending
+            && open_page
+                .pending_since
+                .is_some_and(|since| navigation_stalled(since, now));
 
         // Never fail silently: a page that loaded while frames are consumed
         // but never paints leaves an empty canvas with no other trace. Warn
@@ -227,7 +325,7 @@ fn run(source: &BrowserSource, slot: &FrameSlot, active: &AtomicBool, stop: &Ato
         // and undrawn, so a sleeping page never trips it.
         if open_page.drew {
             open_page.loaded_at = None;
-        } else if consuming && open_page.page.navigation() == Navigation::Loaded {
+        } else if consuming && navigation == Navigation::Loaded {
             let loaded_at = *open_page.loaded_at.get_or_insert(now);
             if !open_page.no_frame_warned && frame_starved(loaded_at, now) {
                 open_page.no_frame_warned = true;
@@ -245,16 +343,19 @@ fn run(source: &BrowserSource, slot: &FrameSlot, active: &AtomicBool, stop: &Ato
         // fails; only one that never drew is reopened.
         let failure = if open_page.page.crashed() {
             Some(Failure::Crash)
-        } else if !open_page.drew && open_page.page.navigation() == Navigation::Failed {
+        } else if !open_page.drew && (navigation == Navigation::Failed || stalled) {
             Some(Failure::Load)
         } else if !consuming {
             None
         } else {
             match open_page
                 .session
-                .next_frame(|captured| super::devices::deliver(slot, captured))
+                .next_frame(|captured| publish(slot, captured))
             {
                 Ok(drawn) => {
+                    if drawn && !open_page.drew {
+                        log::info!("The browser source of {host} drew its first frame");
+                    }
                     open_page.drew |= drawn;
                     None
                 }
@@ -320,6 +421,35 @@ mod tests {
             loaded_at,
             loaded_at + NO_FRAME_WARN_AFTER * 4
         ));
+    }
+
+    #[test]
+    fn a_pending_navigation_is_only_stalled_after_the_grace_period() {
+        let since = Instant::now();
+        assert!(!navigation_stalled(since, since));
+        assert!(!navigation_stalled(
+            since,
+            since + NAVIGATE_WARN_AFTER - Duration::from_millis(1)
+        ));
+        assert!(navigation_stalled(since, since + NAVIGATE_WARN_AFTER));
+        assert!(navigation_stalled(since, since + NAVIGATE_WARN_AFTER * 3));
+    }
+
+    #[test]
+    fn a_captured_frame_is_published_without_the_presentation_queue() {
+        let slot = FrameSlot::default();
+        let pixels = [0u8; 2 * 2 * 4];
+        publish(
+            &slot,
+            platform::capture::Captured::Cpu(platform::capture::Frame {
+                width: 2,
+                height: 2,
+                stride: 8,
+                data: &pixels,
+            }),
+        );
+        let frame = slot.get().expect("the frame is published at once");
+        assert_eq!((frame.width(), frame.height()), (2, 2));
     }
 
     #[test]

@@ -3939,7 +3939,9 @@ impl Dock {
             h_flex()
                 .id(("scene", ix))
                 .h(px(30.))
-                .px_2()
+                .pl_2()
+                // Hueco para la barra de desplazamiento superpuesta.
+                .pr_4()
                 .gap_2()
                 .rounded(theme.radius)
                 .cursor_pointer()
@@ -4174,7 +4176,8 @@ impl Dock {
                     .debug_selector(move || format!("source-row-{ix}"))
                     .h(px(30.))
                     .pl_2()
-                    .pr_1()
+                    // Hueco para la barra de desplazamiento superpuesta: no debe tapar el ojo.
+                    .pr_4()
                     // El hueco de la raya que marca dónde caerá una fuente arrastrada.
                     .py(px(2.))
                     .gap_2()
@@ -4744,7 +4747,9 @@ impl Dock {
             .id(("dest", ix))
             .h(px(36.))
             .flex_none()
-            .px_2()
+            .pl_2()
+            // Hueco para la barra de desplazamiento superpuesta.
+            .pr_4()
             .gap_2()
             .rounded(theme.radius)
             .hover(|s| s.bg(palette::row_hover()))
