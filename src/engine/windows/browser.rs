@@ -316,7 +316,10 @@ mod tests {
             loaded_at + NO_FRAME_WARN_AFTER - Duration::from_millis(1)
         ));
         assert!(frame_starved(loaded_at, loaded_at + NO_FRAME_WARN_AFTER));
-        assert!(frame_starved(loaded_at, loaded_at + NO_FRAME_WARN_AFTER * 4));
+        assert!(frame_starved(
+            loaded_at,
+            loaded_at + NO_FRAME_WARN_AFTER * 4
+        ));
     }
 
     #[test]
