@@ -13,9 +13,9 @@
 
 use std::cell::RefCell;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -61,6 +61,13 @@ const BROWSER_ARGUMENTS: &str = "--disable-features=CalculateNativeWinOcclusion 
 const NAVIGATING: u8 = 0;
 const LOADED: u8 = 1;
 const FAILED: u8 = 2;
+
+/// WebView2 attaches one browser process per user data folder. Creating the
+/// environments of several browser sources at once from their own threads
+/// with the same folder can stall the runtime or fail one of them, so the
+/// creation is serialized; once created, each page keeps its own thread,
+/// apartment and message pump.
+static ENVIRONMENT_LOCK: Mutex<()> = Mutex::new(());
 
 thread_local! {
     /// The composition visuals need a dispatcher queue on their thread; one
@@ -389,6 +396,9 @@ fn init_thread() -> Result<(), String> {
 }
 
 fn environment(data_dir: &Path, deadline: Instant) -> Result<ICoreWebView2Environment, String> {
+    let _guard = ENVIRONMENT_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let options = CoreWebView2EnvironmentOptions::default();
     unsafe { options.set_additional_browser_arguments(BROWSER_ARGUMENTS.to_string()) };
     let options: ICoreWebView2EnvironmentOptions = options.into();
